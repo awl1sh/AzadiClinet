@@ -78,4 +78,7 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler {
 
   @Override public void onRevoke() { stopAll(); }
   @Override public void onDestroy() { if (running) stopAll(); super.onDestroy(); }
+  @Override public long startup() { return 0; }
+  @Override public long shutdown() { return 0; }
+  @Override public long onEmitStatus(long code, String msg) { return 0; }
 }
