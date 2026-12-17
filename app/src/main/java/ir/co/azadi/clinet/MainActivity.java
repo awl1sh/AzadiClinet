@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
   static final String SUPPORT = "https://hajirobot.ir/ahmadiapps/ticket/";
   static final String ADMIN_PANEL = "https://hajirobot.ir/azadiclinet-admin/";
   static final String ADMIN_CONTENT_API = ADMIN_PANEL + "api/mobile-content.php";
-  static final String VERSION = "0.1.5";
+  static final String VERSION = "0.1.6";
   private static final int NAVY = 0xff0b1020;
   private static final int CARD = 0xff141d32;
   private static final int CYAN = 0xff00d9ff;
@@ -166,8 +166,6 @@ public class MainActivity extends Activity {
       startService(new Intent(this, AzadiVpn.class).setAction("stop"));
       setStatus("درخواست قطع اتصال ارسال شد");
     });
-    page.addView(connectionCard);
-
     LinearLayout catalogCard = card();
     LinearLayout catalogHead = new LinearLayout(this);
     catalogHead.setGravity(Gravity.CENTER_VERTICAL);
@@ -191,8 +189,6 @@ public class MainActivity extends Activity {
     catalog.setOrientation(LinearLayout.VERTICAL);
     marginTop(catalog, 8);
     catalogCard.addView(catalog);
-    page.addView(catalogCard);
-
     LinearLayout footer = new LinearLayout(this);
     footer.setOrientation(LinearLayout.HORIZONTAL);
     Button update = button("بررسی به‌روزرسانی", 0xff263650, text);
