@@ -1,1 +1,13 @@
-<resources><string name="app_name">Azadi Clinet</string></resources>
+<resources>
+  <string name="app_name">AZADI VPN</string>
+  <string name="connection">Secure connection</string>
+  <string name="connect">Connect</string>
+  <string name="disconnect">Disconnect</string>
+  <string name="configs">Online configs</string>
+  <string name="settings">Settings</string>
+  <string name="support">Online support</string>
+  <string name="update">Check for update</string>
+  <string name="donate">Donate</string>
+  <string name="about">About us</string>
+  <string name="engine_manager">Engine manager</string>
+</resources>

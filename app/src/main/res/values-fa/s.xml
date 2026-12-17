@@ -1,1 +1,13 @@
-<resources><string name="app_name">آزادی کلاینت</string></resources>
+<resources>
+  <string name="app_name">آزادی وی‌پی‌ان</string>
+  <string name="connection">اتصال امن</string>
+  <string name="connect">اتصال</string>
+  <string name="disconnect">قطع</string>
+  <string name="configs">کانفیگ‌های آنلاین</string>
+  <string name="settings">تنظیمات</string>
+  <string name="support">پشتیبانی آنلاین</string>
+  <string name="update">بررسی به‌روزرسانی</string>
+  <string name="donate">دونیت شو</string>
+  <string name="about">درباره ما</string>
+  <string name="engine_manager">مدیریت هسته‌ها</string>
+</resources>

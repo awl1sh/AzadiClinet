@@ -53,7 +53,10 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler {
 
   private void startAether() throws Exception {
     if (Build.VERSION.SDK_INT < 29) throw new Exception("Aether به اندروید 10 به بالا نیاز دارد");
-    ProcessBuilder p = new ProcessBuilder(getApplicationInfo().nativeLibraryDir + "/libaether.so");
+    File updated = new File(getFilesDir(), "engines/aether/libaether.so");
+    String executable = updated.exists() ? updated.getAbsolutePath()
+        : getApplicationInfo().nativeLibraryDir + "/libaether.so";
+    ProcessBuilder p = new ProcessBuilder(executable);
     p.environment().put("HOME", getFilesDir().getPath());
     p.environment().put("AETHER_SOCKS", "127.0.0.1:1819");
     p.environment().put("AETHER_PROTOCOL", "masque");

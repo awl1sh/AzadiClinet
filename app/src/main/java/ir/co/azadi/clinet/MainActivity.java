@@ -18,6 +18,9 @@ import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.*;
+import org.json.JSONObject;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -28,7 +31,7 @@ public class MainActivity extends Activity {
   static final String ACTIONS = "https://github.com/awl1sh/AzadiClinet/actions";
   static final String DONATE = "https://hanista.r1s.ir/donate";
   static final String SUPPORT = "https://hajirobot.ir/ahmadiapps/ticket/";
-  static final String VERSION = "0.1.2";
+  static final String VERSION = "0.1.3";
   private static final int NAVY = 0xff0b1020;
   private static final int CARD = 0xff141d32;
   private static final int CYAN = 0xff00d9ff;
@@ -69,6 +72,7 @@ public class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
         != android.content.pm.PackageManager.PERMISSION_GRANTED)
       requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+    recordUsage();
   }
 
   @Override protected void onResume() {
@@ -112,7 +116,7 @@ public class MainActivity extends Activity {
     top.addView(logo, new LinearLayout.LayoutParams(dp(54), dp(54)));
     LinearLayout titles = new LinearLayout(this);
     titles.setOrientation(LinearLayout.VERTICAL);
-    TextView title = label("آزادی کلاینت", 21, CYAN, true);
+    TextView title = label(getString(R.string.app_name), 21, CYAN, true);
     TextView tagline = label("Fast. Private. Free.", 12, 0xffa8bad2, false);
     titles.addView(title);
     titles.addView(tagline);
@@ -125,7 +129,7 @@ public class MainActivity extends Activity {
     page.addView(top);
 
     LinearLayout connectionCard = card();
-    TextView connTitle = label("اتصال امن", 18, text, true);
+    TextView connTitle = label(getString(R.string.connection), 18, text, true);
     connectionCard.addView(connTitle);
     TextView help = label("لینک کانفیگ، JSON کامل Xray یا اشتراک خود را وارد کنید.", 13, 0xffa8bad2, false);
     marginTop(help, 6);
@@ -143,9 +147,9 @@ public class MainActivity extends Activity {
     connectionCard.addView(config, new LinearLayout.LayoutParams(-1, -2));
 
     LinearLayout actions = new LinearLayout(this);
-    Button connect = button("اتصال", GREEN, NAVY);
+    Button connect = button(getString(R.string.connect), GREEN, NAVY);
     Button add = button("ذخیره", CYAN, NAVY);
-    Button disconnect = button("قطع", 0xff27344d, text);
+    Button disconnect = button(getString(R.string.disconnect), 0xff27344d, text);
     actions.addView(connect, new LinearLayout.LayoutParams(0, dp(48), 1));
     actions.addView(add, new LinearLayout.LayoutParams(0, dp(48), 1));
     actions.addView(disconnect, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -387,7 +391,8 @@ public class MainActivity extends Activity {
 
   private void showMenu(View anchor) {
     PopupMenu popup = new PopupMenu(this, anchor);
-    String[] items = {"مدیریت اشتراک‌ها", "تنظیمات", "پشتیبانی آنلاین", "ژنراتور اشتراک", "بررسی به‌روزرسانی", "دونیت شو", "درباره ما"};
+    String[] items = {"مدیریت اشتراک‌ها", "تنظیمات", "پشتیبانی آنلاین", "ژنراتور اشتراک",
+        "مدیریت هسته‌ها", "بررسی به‌روزرسانی", "دونیت شو", "درباره ما"};
     for (int i = 0; i < items.length; i++) popup.getMenu().add(0, i, i, items[i]);
     popup.setOnMenuItemClickListener(item -> {
       switch (item.getItemId()) {
@@ -395,9 +400,10 @@ public class MainActivity extends Activity {
         case 1: showSettings(); return true;
         case 2: openSupport(); return true;
         case 3: openWeb("ژنراتور اشتراک", "https://r1s.ir/myconfigs"); return true;
-        case 4: showUpdate(); return true;
-        case 5: showDonation(); return true;
-        case 6: showAbout(); return true;
+        case 4: startActivity(new Intent(this, EngineManagerActivity.class)); return true;
+        case 5: showUpdate(); return true;
+        case 6: showDonation(); return true;
+        case 7: showAbout(); return true;
         default: return false;
       }
     });
@@ -405,17 +411,24 @@ public class MainActivity extends Activity {
   }
 
   private void showSettings() {
-    String[] items = {"زبان فعلی: سیستم", "فارسی", "English", "تغییر پوسته روشن/تیره",
-        "بازهٔ یادآوری دونیت: " + donationInterval() + " دقیقه", "تنظیم اعلان‌ها"};
+    String[] items = {"زبان فعلی: سیستم",
+        "فارسی", "English", "العربية", "中文", "Русский", "Español", "Français", "Deutsch",
+        "Türkçe", "Português", "Italiano", "हिन्दी", "বাংলা", "اردو", "日本語", "한국어",
+        "Indonesia", "ไทย", "Tiếng Việt", "Kiswahili", "Українська", "Polski",
+        "Nederlands", "Svenska", "Ελληνικά",
+        "تغییر پوسته روشن/تیره",
+        "بازهٔ یادآوری دونیت: " + donationInterval() + " دقیقه",
+        "تنظیم اعلان‌ها"};
     new AlertDialog.Builder(this).setTitle("تنظیمات").setItems(items, (dialog, which) -> {
       if (which == 0) setLanguage("system");
       else if (which == 1) setLanguage("fa");
       else if (which == 2) setLanguage("en");
-      else if (which == 3) {
+      else if (which >= 3 && which <= 25) setLanguage(languageCode(which));
+      else if (which == 26) {
         boolean light = settings().getBoolean("light", false);
         settings().edit().putBoolean("light", !light).apply();
         recreate();
-      } else if (which == 4) promptDonationInterval();
+      } else if (which == 27) promptDonationInterval();
       else openNotificationSettings();
     }).setNegativeButton("بستن", null).show();
   }
@@ -423,6 +436,31 @@ public class MainActivity extends Activity {
   private void setLanguage(String value) {
     settings().edit().putString("language", value).apply();
     recreate();
+  }
+
+  private String languageCode(int which) {
+    String[] codes = {"ar", "zh", "ru", "es", "fr", "de", "tr", "pt", "it", "hi", "bn",
+        "ur", "ja", "ko", "id", "th", "vi", "sw", "uk", "pl", "nl", "sv", "el"};
+    int index = which - 3;
+    return index >= 0 && index < codes.length ? codes[index] : "system";
+  }
+
+  private void recordUsage() {
+    int uses = settings().getInt("usage_count", 0) + 1;
+    settings().edit().putInt("usage_count", uses).apply();
+    if (uses >= 3 && uses % 3 == 0) {
+      handler.postDelayed(this::showChannelReminder, 900);
+    }
+  }
+
+  private void showChannelReminder() {
+    new AlertDialog.Builder(this).setTitle("پشتیبانی و عضویت کانال‌ها")
+        .setMessage("برای دریافت اخبار رسمی، یکی از کانال‌های تلگرام را باز کنید:\n"
+            + "تلگرام علی احمدی، VelaBox و TytanNG")
+        .setNegativeButton("بعداً", null)
+        .setNeutralButton("همه کانال‌ها", (d, w) -> openExternal("https://t.me/al1ahmadi"))
+        .setPositiveButton("VelaBox", (d, w) -> openExternal("https://t.me/VelaBox"))
+        .show();
   }
 
   private void openNotificationSettings() {
@@ -476,14 +514,58 @@ public class MainActivity extends Activity {
   }
 
   private void showUpdate() {
-    new AlertDialog.Builder(this).setTitle("بررسی به‌روزرسانی")
-        .setMessage("نسخهٔ نصب‌شده: " + VERSION
-            + "\nبرای دریافت APK آزمایشی، آخرین اجرای Build APK را در GitHub Actions باز کنید و فایل را از بخش Artifacts بگیرید."
-            + "\nاین نسخه با امضای آزمایشی GitHub Actions ساخته می‌شود.")
-        .setNegativeButton("بستن", null)
-        .setPositiveButton("GitHub Actions", (d, w) -> openExternal(ACTIONS))
-        .setNeutralButton("مخزن برنامه", (d, w) -> openExternal("https://github.com/awl1sh/AzadiClinet"))
-        .show();
+    Toast.makeText(this, "در حال بررسی آخرین انتشار GitHub…", Toast.LENGTH_SHORT).show();
+    executor.execute(() -> {
+      String latest = null;
+      String releaseUrl = "https://github.com/awl1sh/AzadiClinet/releases/latest";
+      try {
+        HttpURLConnection connection = (HttpURLConnection) new URL(
+            "https://api.github.com/repos/awl1sh/AzadiClinet/releases/latest").openConnection();
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(10000);
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+            new java.io.InputStreamReader(connection.getInputStream()))) {
+          StringBuilder response = new StringBuilder();
+          String line;
+          while ((line = reader.readLine()) != null) response.append(line);
+          JSONObject release = new JSONObject(response.toString());
+          latest = release.optString("tag_name", "").replaceFirst("^v", "");
+          releaseUrl = release.optString("html_url", releaseUrl);
+        } finally {
+          connection.disconnect();
+        }
+      } catch (Exception ignored) {
+        // Open the GitHub release page below if API access is unavailable.
+      }
+      String remote = latest;
+      String page = releaseUrl;
+      runOnUiThread(() -> {
+        boolean newer = remote != null && compareVersions(remote, VERSION) > 0;
+        new AlertDialog.Builder(this).setTitle("بررسی به‌روزرسانی")
+            .setMessage("نسخهٔ نصب‌شده: " + VERSION
+                + (remote == null ? "\nاطلاعات انتشار از GitHub دریافت نشد." : "\nآخرین انتشار: " + remote)
+                + (newer ? "\nنسخهٔ جدیدتر آمادهٔ دانلود است." : "\nشما آخرین نسخهٔ شناخته‌شده را دارید."))
+            .setNegativeButton("بستن", null)
+            .setPositiveButton(newer ? "دانلود از GitHub" : "صفحهٔ GitHub",
+                (d, w) -> openExternal(page))
+            .setNeutralButton("مخزن برنامه", (d, w) -> openExternal("https://github.com/awl1sh/AzadiClinet"))
+            .show();
+      });
+    });
+  }
+
+  private int compareVersions(String left, String right) {
+    try {
+      String[] a = left.split("\\.");
+      String[] b = right.split("\\.");
+      for (int i = 0; i < Math.max(a.length, b.length); i++) {
+        int av = i < a.length ? Integer.parseInt(a[i]) : 0;
+        int bv = i < b.length ? Integer.parseInt(b[i]) : 0;
+        if (av != bv) return Integer.compare(av, bv);
+      }
+    } catch (Exception ignored) {}
+    return left.compareTo(right);
   }
 
   private void openSupport() {
