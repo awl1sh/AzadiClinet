@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
   static final String ACTIONS = "https://github.com/awl1sh/AzadiClinet/actions";
-  static final String REPOSITORY = "https://github.com/awl1sh/AzadiClinet";
+  static final String RELEASES = "https://github.com/awl1sh/AzadiClinet/releases";
   static final String DONATE = "https://hanista.r1s.ir/donate";
   static final String SUPPORT = "https://hajirobot.ir/ahmadiapps/ticket/";
   static final String VERSION = "0.1.2";
@@ -480,10 +480,11 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("بررسی به‌روزرسانی")
         .setMessage("نسخهٔ نصب‌شده: " + VERSION
             + "\nبرای دریافت APK آزمایشی، آخرین اجرای Build APK را در GitHub Actions باز کنید و فایل را از بخش Artifacts بگیرید."
-            + "\n\nبرای انتشار در Google Play یا نصب به‌روزرسانی روی نسخهٔ قبلی، کلید امضای ثابت لازم است.")
+            + "\nبرای دریافت نسخهٔ امضاشده، صفحهٔ GitHub Releases را باز کنید."
+            + "\n\nبه‌روزرسانی نصب قبلی فقط با همان کلید امضا امکان‌پذیر است.")
         .setNegativeButton("بستن", null)
         .setPositiveButton("GitHub Actions", (d, w) -> openExternal(ACTIONS))
-        .setNeutralButton("مخزن GitHub", (d, w) -> openExternal(REPOSITORY))
+        .setNeutralButton("نسخه‌های امضاشده", (d, w) -> openExternal(RELEASES))
         .show();
   }
 
