@@ -7,16 +7,11 @@ import android.os.*;
 import android.widget.Toast;
 import java.io.FileWriter;
 import libv2ray.*;
-import ca.psiphon.PsiphonTunnel;
-import android.content.Context;
 import java.io.File;
-import org.json.JSONObject;
 import org.torproject.jni.TorService;
 
-public class AzadiVpn extends VpnService implements CoreCallbackHandler, PsiphonTunnel.HostService {
+public class AzadiVpn extends VpnService implements CoreCallbackHandler {
   private java.lang.Process aether;
-  private PsiphonTunnel psiphon;
-  private String psiphonConfig;
   static volatile boolean running;
   private ParcelFileDescriptor tun;
   private CoreController core;
@@ -40,11 +35,6 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler, Psiphon
       }
       String mode = input.trim();
       if (mode.equalsIgnoreCase("aether")) startAether();
-      if (mode.toLowerCase().startsWith("psiphon")) {
-        psiphonConfig = new JSONObject(mode.substring(7).trim()).put("LocalSocksProxyPort", 1080).toString();
-        psiphon = PsiphonTunnel.newPsiphonTunnel(this);
-        psiphon.startTunneling("");
-      }
       // The app is excluded from the VPN so core sockets do not loop back.
       tun = new Builder().setSession("Azadi Clinet").setMtu(1500)
           .addAddress("10.10.0.2", 30).addRoute("0.0.0.0", 0)
@@ -74,13 +64,9 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler, Psiphon
     aether.getOutputStream().close();
   }
 
-  @Override public Context getContext() { return this; }
-  @Override public String getPsiphonConfig() { return psiphonConfig; }
-
   private void stopAll() {
     if (aether != null) aether.destroy();
-    if (psiphon != null) psiphon.stop();
-    aether = null; psiphon = null;
+    aether = null;
     running = false;
     try { if (core != null) core.stopLoop(); } catch (Exception ignored) { }
     try { if (tun != null) tun.close(); } catch (Exception ignored) { }
@@ -92,7 +78,4 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler, Psiphon
 
   @Override public void onRevoke() { stopAll(); }
   @Override public void onDestroy() { if (running) stopAll(); super.onDestroy(); }
-  @Override public long startup() { return 0; }
-  @Override public long shutdown() { return 0; }
-  @Override public long onEmitStatus(long code, String msg) { return 0; }
 }

@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     root.setFitsSystemWindows(true);
     root.setPadding(40, 40, 40, 40);
     config = new EditText(this);
-    config.setHint("لینک vless / vmess / trojan / ss ، یا JSON ، یا tor ، aether ، یا psiphon {JSON}");
+    config.setHint("لینک vless / vmess / trojan / ss ، یا JSON ، یا tor ، aether");
     config.setMaxLines(8);
     config.setText(getPreferences(0).getString("config", ""));
     root.addView(config);

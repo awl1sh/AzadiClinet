@@ -19,11 +19,13 @@ final class Config {
 
   static int socksPort(String in) {
     String m = in.trim().toLowerCase();
-    return m.equals("tor") ? 9050 : m.equals("aether") ? 1819 : m.startsWith("psiphon") ? 1080 : 0;
+    return m.equals("tor") ? 9050 : m.equals("aether") ? 1819 : 0;
   }
 
   static String build(String in) throws Exception {
     in = in.trim();
+    if (in.regionMatches(true, 0, "psiphon", 0, 7))
+      throw new IllegalArgumentException("پشتیبانی از Psiphon در این نسخه فعال نیست");
     JSONObject inbound = o("tag", "tun", "protocol", "tun", "settings", o("name", "xray0", "MTU", 1500),
         "sniffing", o("enabled", true, "destOverride", a("http", "tls", "quic")));
     if (in.startsWith("{")) return new JSONObject(in).put("inbounds", a(inbound)).toString();

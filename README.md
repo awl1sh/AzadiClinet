@@ -1,11 +1,11 @@
 # Azadi Clinet 0.1.1
 
-1. همه فایل‌ها (از جمله پوشه .github) را در یک مخزن گیت‌هاب بگذارید.
-2. تب Actions > Build APK > Run workflow.
-3. فایل APK را از بخش Artifacts دانلود کنید.
+برای ساخت APK، در GitHub به Actions > Build APK > Run workflow بروید و پس از موفقیت، APK را از بخش Artifacts دانلود کنید.
 
 آدرس /v باید فقط شماره نسخه را برگرداند، مثل 0.1.2
 
-Aether: کلمه aether (اندروید 10+).
-سایفون: psiphon و سپس JSON کانفیگ شما.
-فقط گوشی arm64. هنوز اضافه نشده: پل‌های Tor.
+- پروتکل‌های پشتیبانی‌شده: VLESS، VMess، Trojan، Shadowsocks، Tor و Aether.
+- Aether: عبارت `aether` (اندروید 10 به بالا).
+- فقط گوشی‌های arm64 پشتیبانی می‌شوند.
+- Psiphon در این نسخه غیرفعال است؛ کتابخانه‌اش با موتور Xray ناسازگاری باینری دارد.
+- پل‌های Tor هنوز اضافه نشده‌اند.

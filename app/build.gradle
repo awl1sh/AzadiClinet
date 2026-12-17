@@ -9,7 +9,6 @@ android {
   packaging { jniLibs { useLegacyPackaging true } }
 }
 dependencies {
-  implementation 'ca.psiphon:psiphontunnel:2.0.44'
   implementation files('libs/libv2ray.aar')
   implementation 'info.guardianproject:tor-android:0.4.9.18.1'
 }
