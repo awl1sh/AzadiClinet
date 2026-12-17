@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
   static final String SUPPORT = "https://hajirobot.ir/ahmadiapps/ticket/";
   static final String ADMIN_PANEL = "https://hajirobot.ir/azadiclinet-admin/";
   static final String ADMIN_CONTENT_API = ADMIN_PANEL + "api/mobile-content.php";
-  static final String VERSION = "0.1.4";
+  static final String VERSION = "0.1.5";
   private static final int NAVY = 0xff0b1020;
   private static final int CARD = 0xff141d32;
   private static final int CYAN = 0xff00d9ff;
