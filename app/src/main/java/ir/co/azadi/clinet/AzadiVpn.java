@@ -14,7 +14,7 @@ import org.json.JSONObject;
 import org.torproject.jni.TorService;
 
 public class AzadiVpn extends VpnService implements CoreCallbackHandler, PsiphonTunnel.HostService {
-  private Process aether;
+  private java.lang.Process aether;
   private PsiphonTunnel psiphon;
   private String psiphonConfig;
   static volatile boolean running;
