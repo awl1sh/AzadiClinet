@@ -31,7 +31,9 @@ public class MainActivity extends Activity {
   static final String ACTIONS = "https://github.com/awl1sh/AzadiClinet/actions";
   static final String DONATE = "https://hanista.r1s.ir/donate";
   static final String SUPPORT = "https://hajirobot.ir/ahmadiapps/ticket/";
-  static final String VERSION = "0.1.3";
+  static final String ADMIN_PANEL = "https://hajirobot.ir/azadiclinet-admin/";
+  static final String ADMIN_CONTENT_API = ADMIN_PANEL + "api/mobile-content.php";
+  static final String VERSION = "0.1.4";
   private static final int NAVY = 0xff0b1020;
   private static final int CARD = 0xff141d32;
   private static final int CYAN = 0xff00d9ff;
@@ -43,11 +45,13 @@ public class MainActivity extends Activity {
   private EditText config;
   private TextView status;
   private boolean refreshing;
+  private boolean fetchingAdminContent;
   private boolean lightTheme;
 
   private final Runnable refreshTimer = new Runnable() {
     @Override public void run() {
       refreshConfigs();
+      refreshAdminContent();
       maybeShowDonation();
       handler.postDelayed(this, 60_000);
     }
@@ -78,6 +82,7 @@ public class MainActivity extends Activity {
   @Override protected void onResume() {
     super.onResume();
     refreshConfigs();
+    refreshAdminContent();
     maybeShowDonation();
     handler.removeCallbacks(refreshTimer);
     handler.postDelayed(refreshTimer, 60_000);
@@ -198,6 +203,10 @@ public class MainActivity extends Activity {
     page.addView(footer);
     update.setOnClickListener(v -> showUpdate());
     support.setOnClickListener(v -> openSupport());
+    Button adminPanel = button("پنل مدیریت پیام‌ها و تبلیغات", 0xff172844, CYAN);
+    marginTop(adminPanel, 9);
+    page.addView(adminPanel);
+    adminPanel.setOnClickListener(v -> openExternal(ADMIN_PANEL));
     setContentView(root);
   }
 
@@ -392,7 +401,7 @@ public class MainActivity extends Activity {
   private void showMenu(View anchor) {
     PopupMenu popup = new PopupMenu(this, anchor);
     String[] items = {"مدیریت اشتراک‌ها", "تنظیمات", "پشتیبانی آنلاین", "ژنراتور اشتراک",
-        "مدیریت هسته‌ها", "بررسی به‌روزرسانی", "دونیت شو", "درباره ما"};
+        "مدیریت هسته‌ها", "بررسی به‌روزرسانی", "دونیت شو", "درباره ما", "پنل مدیریت"};
     for (int i = 0; i < items.length; i++) popup.getMenu().add(0, i, i, items[i]);
     popup.setOnMenuItemClickListener(item -> {
       switch (item.getItemId()) {
@@ -404,6 +413,7 @@ public class MainActivity extends Activity {
         case 5: showUpdate(); return true;
         case 6: showDonation(); return true;
         case 7: showAbout(); return true;
+        case 8: openExternal(ADMIN_PANEL); return true;
         default: return false;
       }
     });
@@ -473,6 +483,124 @@ public class MainActivity extends Activity {
       intent.setData(Uri.parse("package:" + getPackageName()));
     }
     startActivity(intent);
+  }
+
+  private void refreshAdminContent() {
+    if (fetchingAdminContent || isFinishing()) return;
+    fetchingAdminContent = true;
+    executor.execute(() -> {
+      HttpURLConnection connection = null;
+      try {
+        connection = (HttpURLConnection) new URL(ADMIN_CONTENT_API).openConnection();
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(7000);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("Accept", "application/json");
+        int response = connection.getResponseCode();
+        if (response < 200 || response >= 300) throw new java.io.IOException("HTTP " + response);
+        JSONObject content;
+        try (java.io.InputStream input = connection.getInputStream();
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+          byte[] buffer = new byte[4096];
+          int count;
+          while ((count = input.read(buffer)) != -1) {
+            if (output.size() + count > 64 * 1024) throw new java.io.IOException("پاسخ پنل بیش از حد بزرگ است");
+            output.write(buffer, 0, count);
+          }
+          content = new JSONObject(output.toString("UTF-8"));
+        }
+        JSONObject notification = content.optJSONObject("notification");
+        JSONObject popup = content.optJSONObject("popup");
+        runOnUiThread(() -> {
+          if (!isFinishing()) {
+            if (notification != null) displayAdminNotification(notification);
+            if (popup != null) displayAdminPopup(popup);
+          }
+          fetchingAdminContent = false;
+        });
+      } catch (Exception error) {
+        android.util.Log.w("AzadiAdmin", "Unable to refresh admin content", error);
+        runOnUiThread(() -> fetchingAdminContent = false);
+      } finally {
+        if (connection != null) connection.disconnect();
+      }
+    });
+  }
+
+  private void displayAdminNotification(JSONObject item) {
+    if (!item.optBoolean("enabled", false)) {
+      NotificationManager manager = getSystemService(NotificationManager.class);
+      if (manager != null) manager.cancel(2101);
+      return;
+    }
+    String id = item.optString("id", "");
+    String title = item.optString("title", "").trim();
+    String message = item.optString("message", "").trim();
+    if (id.isEmpty() || title.isEmpty() || message.isEmpty()
+        || id.equals(settings().getString("admin_notification_id", ""))) return;
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+      return;
+    }
+
+    String channelId = "admin_messages";
+    NotificationManager manager = getSystemService(NotificationManager.class);
+    if (Build.VERSION.SDK_INT >= 26 && manager != null) {
+      manager.createNotificationChannel(new NotificationChannel(
+          channelId, "اعلان‌های برنامه", NotificationManager.IMPORTANCE_DEFAULT));
+    }
+    Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+        ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
+    builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .setContentText(message)
+        .setStyle(new Notification.BigTextStyle().bigText(message))
+        .setAutoCancel(true)
+        .setPriority(Notification.PRIORITY_DEFAULT);
+
+    String link = item.optString("link", "");
+    Intent openIntent = link.startsWith("https://")
+        ? new Intent(Intent.ACTION_VIEW, Uri.parse(link))
+        : new Intent(this, MainActivity.class);
+    int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+    if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+    PendingIntent pending = PendingIntent.getActivity(this, 2101, openIntent, pendingFlags);
+    builder.setContentIntent(pending);
+    if (manager != null) {
+      manager.notify(2101, builder.build());
+      settings().edit().putString("admin_notification_id", id).apply();
+    }
+  }
+
+  private void displayAdminPopup(JSONObject item) {
+    if (!item.optBoolean("enabled", false) || isFinishing()) return;
+    String id = item.optString("id", "");
+    String title = item.optString("title", "").trim();
+    String message = item.optString("message", "").trim();
+    if (id.isEmpty() || title.isEmpty() || message.isEmpty()) return;
+    long now = System.currentTimeMillis();
+    String previousId = settings().getString("admin_popup_id", "");
+    long previousTime = settings().getLong("admin_popup_time", 0);
+    int interval = Math.max(1, Math.min(500, item.optInt("intervalMinutes", 120)));
+    if (id.equals(previousId) && now - previousTime < interval * 60_000L) return;
+
+    AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+        .setTitle(title)
+        .setMessage(message)
+        .setNegativeButton("بستن", null);
+    String link = item.optString("link", "");
+    if (link.startsWith("https://")) {
+      dialog.setPositiveButton("بیشتر بدانید", (d, which) -> openExternal(link));
+    } else {
+      dialog.setPositiveButton("متوجه شدم", null);
+    }
+    AlertDialog shown = dialog.create();
+    shown.setOnDismissListener(ignored -> settings().edit()
+        .putString("admin_popup_id", id)
+        .putLong("admin_popup_time", System.currentTimeMillis())
+        .apply());
+    shown.show();
   }
 
   private void promptDonationInterval() {
