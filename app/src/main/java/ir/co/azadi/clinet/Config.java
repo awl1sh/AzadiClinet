@@ -4,85 +4,177 @@ import android.net.Uri;
 import android.util.Base64;
 import org.json.*;
 
-/** Turns a share link, Xray JSON or the word "tor" into an Xray TUN config. */
+/** Converts supported share links into Xray TUN configurations. */
 final class Config {
   static JSONObject o(Object... kv) throws JSONException {
     JSONObject j = new JSONObject();
     for (int i = 0; i < kv.length; i += 2) j.put((String) kv[i], kv[i + 1]);
     return j;
   }
-  static JSONArray a(Object... v) { JSONArray r = new JSONArray(); for (Object x : v) r.put(x); return r; }
-  static String b64(String s) {
-    return new String(Base64.decode(s.replace('-', '+').replace('_', '/'), Base64.DEFAULT));
-  }
-  static String q(Uri u, String k, String d) { String v = u.getQueryParameter(k); return v == null ? d : v; }
 
-  static int socksPort(String in) {
-    String m = in.trim().toLowerCase();
-    return m.equals("tor") ? 9050 : m.equals("aether") ? 1819 : 0;
+  static JSONArray a(Object... values) {
+    JSONArray result = new JSONArray();
+    for (Object value : values) result.put(value);
+    return result;
   }
 
-  static String build(String in) throws Exception {
-    in = in.trim();
-    if (in.regionMatches(true, 0, "psiphon", 0, 7))
+  static String b64(String input) {
+    String value = input.replace('-', '+').replace('_', '/');
+    while (value.length() % 4 != 0) value += "=";
+    return new String(Base64.decode(value, Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  static String q(Uri uri, String key, String fallback) {
+    String value = uri.getQueryParameter(key);
+    return value == null ? fallback : value;
+  }
+
+  static int socksPort(String input) {
+    String mode = input.trim().toLowerCase(java.util.Locale.ROOT);
+    return mode.equals("tor") ? 9050 : mode.equals("aether") ? 1819 : 0;
+  }
+
+  static String build(String input) throws Exception {
+    String value = input.trim();
+    if (value.isEmpty()) throw new IllegalArgumentException("کانفیگ خالی است");
+    if (value.regionMatches(true, 0, "psiphon", 0, 7))
       throw new IllegalArgumentException("پشتیبانی از Psiphon در این نسخه فعال نیست");
-    JSONObject inbound = o("tag", "tun", "protocol", "tun", "settings", o("name", "xray0", "MTU", 1500),
+
+    JSONObject inbound = o("tag", "tun", "protocol", "tun",
+        "settings", o("name", "xray0", "MTU", 1500),
         "sniffing", o("enabled", true, "destOverride", a("http", "tls", "quic")));
-    if (in.startsWith("{")) return new JSONObject(in).put("inbounds", a(inbound)).toString();
-    JSONObject c = o("log", o("loglevel", "warning"), "inbounds", a(inbound));
-    if (socksPort(in) > 0) {
-      c.put("outbounds", a(
-          o("tag", "proxy", "protocol", "socks", "settings", o("servers", a(o("address", "127.0.0.1", "port", socksPort(in))))),
-          o("tag", "dns-out", "protocol", "dns"), o("tag", "block", "protocol", "blackhole")));
-      c.put("dns", o("servers", a("tcp://1.1.1.1")));
-      c.put("routing", o("rules", a(
+    if (value.startsWith("{")) {
+      JSONObject json = new JSONObject(value);
+      if (json.optJSONArray("outbounds") == null || json.getJSONArray("outbounds").length() == 0)
+        throw new IllegalArgumentException("در JSON هیچ outbound معتبری پیدا نشد");
+      return json.put("inbounds", a(inbound)).toString();
+    }
+
+    JSONObject config = o("log", o("loglevel", "warning"), "inbounds", a(inbound));
+    int socks = socksPort(value);
+    if (socks > 0) {
+      config.put("outbounds", a(
+          o("tag", "proxy", "protocol", "socks", "settings",
+              o("servers", a(o("address", "127.0.0.1", "port", socks)))),
+          o("tag", "dns-out", "protocol", "dns"),
+          o("tag", "block", "protocol", "blackhole")));
+      config.put("dns", o("servers", a("tcp://1.1.1.1")));
+      config.put("routing", o("rules", a(
           o("type", "field", "inboundTag", a("tun"), "port", "53", "outboundTag", "dns-out"),
           o("type", "field", "network", "udp", "outboundTag", "block"))));
-      return c.toString();
+      return config.toString();
     }
-    return c.put("outbounds", a(outbound(in).put("tag", "proxy"))).toString();
+    return config.put("outbounds", a(outbound(value).put("tag", "proxy"))).toString();
   }
 
   static JSONObject outbound(String link) throws Exception {
     if (link.startsWith("vmess://")) {
-      JSONObject v = new JSONObject(b64(link.substring(8)));
-      JSONObject user = o("id", v.getString("id"), "alterId", v.optInt("aid"), "security", v.optString("scy", "auto"));
+      JSONObject vmess = new JSONObject(b64(link.substring(8).split("#", 2)[0]));
+      String network = vmess.optString("net", "tcp");
+      String security = vmess.optString("tls", "");
+      JSONObject user = o("id", vmess.getString("id"), "alterId", vmess.optInt("aid"),
+          "security", vmess.optString("scy", "auto"));
       return o("protocol", "vmess",
-          "settings", o("vnext", a(o("address", v.getString("add"), "port", v.getInt("port"), "users", a(user)))),
-          "streamSettings", stream(v.optString("net", "tcp"), v.optString("tls"), v.optString("sni"),
-              v.optString("host"), v.optString("path"), "", "", ""));
+          "settings", o("vnext", a(o("address", vmess.getString("add"), "port", vmess.getInt("port"),
+              "users", a(user)))),
+          "streamSettings", stream(network, security, vmess.optString("sni"),
+              vmess.optString("host"), vmess.optString("path"), "", "", "", ""));
     }
-    if (link.startsWith("ss://") && !link.contains("@")) link = "ss://" + b64(link.substring(5).split("#")[0]);
-    Uri u = Uri.parse(link);
-    String p = u.getScheme(), host = u.getHost(), id = u.getUserInfo();
-    int port = u.getPort();
-    if (p.equals("ss")) {
-      if (!id.contains(":")) id = b64(id);
-      String[] m = id.split(":", 2);
-      return o("protocol", "shadowsocks", "settings",
-          o("servers", a(o("address", host, "port", port, "method", m[0], "password", m[1]))));
+    String value = link;
+    if (value.startsWith("ss://") && !value.substring(5).contains("@"))
+      value = "ss://" + b64(value.substring(5).split("#", 2)[0]);
+    Uri uri = Uri.parse(value);
+    String protocol = uri.getScheme();
+    String host = uri.getHost();
+    String userInfo = uri.getUserInfo();
+    int port = uri.getPort();
+    if (protocol == null || host == null || host.isEmpty() || port < 1)
+      throw new IllegalArgumentException("فرمت لینک سرور یا شمارهٔ درگاه نامعتبر است");
+
+    if (protocol.equals("ss")) {
+      if (userInfo == null) throw new IllegalArgumentException("اطلاعات Shadowsocks ناقص است");
+      if (!userInfo.contains(":")) userInfo = b64(userInfo);
+      String[] credentials = userInfo.split(":", 2);
+      if (credentials.length != 2) throw new IllegalArgumentException("روش رمزنگاری یا گذرواژهٔ Shadowsocks ناقص است");
+      return o("protocol", "shadowsocks", "settings", o("servers",
+          a(o("address", host, "port", port, "method", credentials[0], "password", credentials[1]))));
     }
-    JSONObject s;
-    if (p.equals("vless")) s = o("vnext", a(o("address", host, "port", port,
-        "users", a(o("id", id, "encryption", q(u, "encryption", "none"), "flow", q(u, "flow", ""))))));
-    else if (p.equals("trojan")) s = o("servers", a(o("address", host, "port", port, "password", id)));
-    else throw new IllegalArgumentException("لینک پشتیبانی نمی‌شود: " + p);
-    String type = q(u, "type", "tcp");
-    return o("protocol", p, "settings", s, "streamSettings", stream(type,
-        q(u, "security", p.equals("trojan") ? "tls" : "none"), q(u, "sni", host), q(u, "host", ""),
-        q(u, type.equals("grpc") ? "serviceName" : "path", ""), q(u, "fp", "chrome"), q(u, "pbk", ""), q(u, "sid", "")));
+
+    JSONObject settings;
+    if (protocol.equals("vless")) {
+      String id = uri.getUserInfo();
+      if (id == null || id.isEmpty()) throw new IllegalArgumentException("شناسهٔ VLESS پیدا نشد");
+      settings = o("vnext", a(o("address", host, "port", port,
+          "users", a(o("id", id, "encryption", q(uri, "encryption", "none"),
+              "flow", q(uri, "flow", ""))))));
+    } else if (protocol.equals("trojan")) {
+      String password = uri.getUserInfo();
+      if (password == null || password.isEmpty()) throw new IllegalArgumentException("گذرواژهٔ Trojan پیدا نشد");
+      settings = o("servers", a(o("address", host, "port", port, "password", password)));
+    } else {
+      throw new IllegalArgumentException("این نوع لینک پشتیبانی نمی‌شود: " + protocol);
+    }
+    String network = q(uri, "type", "tcp");
+    String security = q(uri, "security", protocol.equals("trojan") ? "tls" : "none");
+    return o("protocol", protocol, "settings", settings,
+        "streamSettings", stream(network, security, q(uri, "sni", host), q(uri, "host", ""),
+            q(uri, network.equals("grpc") ? "serviceName" : "path", ""),
+            q(uri, "fp", "chrome"), q(uri, "pbk", ""), q(uri, "sid", ""), q(uri, "spx", "")));
   }
 
-  static JSONObject stream(String net, String sec, String sni, String host, String path,
-                           String fp, String pbk, String sid) throws JSONException {
-    JSONObject s = o("network", net, "security", sec.isEmpty() ? "none" : sec);
-    if (net.equals("ws")) s.put("wsSettings", o("path", path, "host", host));
-    if (net.equals("grpc")) s.put("grpcSettings", o("serviceName", path));
-    if (net.equals("xhttp")) s.put("xhttpSettings", o("path", path, "host", host));
-    if (net.equals("httpupgrade")) s.put("httpupgradeSettings", o("path", path, "host", host));
-    JSONObject t = o("serverName", sni.isEmpty() ? host : sni, "fingerprint", fp.isEmpty() ? "chrome" : fp);
-    if (sec.equals("tls")) s.put("tlsSettings", t);
-    if (sec.equals("reality")) s.put("realitySettings", t.put("publicKey", pbk).put("shortId", sid));
-    return s;
+  static String[] endpoint(String input) throws Exception {
+    String value = input.trim();
+    if (value.startsWith("vmess://")) {
+      JSONObject vmess = new JSONObject(b64(value.substring(8).split("#", 2)[0]));
+      return new String[]{vmess.getString("add"), Integer.toString(vmess.getInt("port"))};
+    }
+    if (value.startsWith("{")) {
+      JSONArray outbounds = new JSONObject(value).optJSONArray("outbounds");
+      if (outbounds == null || outbounds.length() == 0) throw new IllegalArgumentException("سرور در JSON پیدا نشد");
+      JSONObject settings = outbounds.getJSONObject(0).optJSONObject("settings");
+      if (settings == null) throw new IllegalArgumentException("نشانی سرور پیدا نشد");
+      JSONArray servers = settings.optJSONArray("servers");
+      if (servers != null && servers.length() > 0) {
+        JSONObject server = servers.getJSONObject(0);
+        return new String[]{server.getString("address"), Integer.toString(server.getInt("port"))};
+      }
+      JSONArray vnext = settings.optJSONArray("vnext");
+      if (vnext != null && vnext.length() > 0) {
+        JSONObject server = vnext.getJSONObject(0);
+        return new String[]{server.getString("address"), Integer.toString(server.getInt("port"))};
+      }
+      throw new IllegalArgumentException("سرور در JSON پیدا نشد");
+    }
+    Uri uri = Uri.parse(value);
+    if (uri.getHost() == null || uri.getPort() < 1)
+      throw new IllegalArgumentException("نشانی سرور یا درگاه پیدا نشد");
+    return new String[]{uri.getHost(), Integer.toString(uri.getPort())};
+  }
+
+  static String endpointLabel(String input) {
+    try {
+      String[] endpoint = endpoint(input);
+      return endpoint[0] + ":" + endpoint[1];
+    } catch (Exception e) {
+      return "سرور";
+    }
+  }
+
+  static JSONObject stream(String network, String security, String sni, String host, String path,
+                           String fingerprint, String publicKey, String shortId, String spiderX) throws JSONException {
+    JSONObject result = o("network", network, "security", security.isEmpty() ? "none" : security);
+    if (network.equals("ws")) result.put("wsSettings", o("path", path, "headers", o("Host", host)));
+    if (network.equals("grpc")) result.put("grpcSettings", o("serviceName", path));
+    if (network.equals("xhttp")) result.put("xhttpSettings", o("path", path, "host", host));
+    if (network.equals("httpupgrade")) result.put("httpupgradeSettings", o("path", path, "host", host));
+    JSONObject tls = o("serverName", sni.isEmpty() ? host : sni,
+        "fingerprint", fingerprint.isEmpty() ? "chrome" : fingerprint);
+    if (security.equals("tls")) result.put("tlsSettings", tls);
+    if (security.equals("reality")) {
+      tls.put("publicKey", publicKey).put("shortId", shortId);
+      if (!spiderX.isEmpty()) tls.put("spiderX", spiderX);
+      result.put("realitySettings", tls);
+    }
+    return result;
   }
 }
