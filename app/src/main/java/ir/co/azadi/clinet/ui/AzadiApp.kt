@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import ir.co.azadi.clinet.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -282,11 +285,10 @@ fun AzadiApp(
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Shield,
-                                                        contentDescription = "AzadiClinet",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(28.dp)
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                                        contentDescription = "AzadiClient logo",
+                                                        modifier = Modifier.size(46.dp)
                                                     )
                                                 }
                                                 Spacer(Modifier.width(12.dp))
