@@ -117,7 +117,7 @@ jobs:
         with:
           name: azadiclient-signed
           path: build
-[12/18/2026 11:41 AM] ᴀʟɪ ᴀʜᴍᴀᴅɪ🥀:): - name: Publish signed release
+- name: Publish signed release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
