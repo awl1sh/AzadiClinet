@@ -353,5 +353,26 @@ class NewFeaturesTest {
         val id2 = inspector.getOrCreateAppDeviceId()
         assertTrue(id1.startsWith("AZD-"))
         assertEquals(id1, id2)
+
+        val syncClampedHigh = repo.setAutoSyncIntervalHours(999)
+        assertEquals(168, syncClampedHigh.autoSyncIntervalHours)
+        val syncClampedLow = repo.setAutoSyncIntervalHours(0)
+        assertEquals(1, syncClampedLow.autoSyncIntervalHours)
+
+        val fontUpdated = repo.setFontPreset("google_sans")
+        assertEquals("google_sans", fontUpdated.fontPreset)
+
+        val brokenUpdated = repo.setAutoRemoveBrokenConfigs(true)
+        assertTrue(brokenUpdated.autoRemoveBrokenConfigs)
+
+        assertEquals(
+            "https://example.com/sub.txt",
+            QrScannerActivity.extractSupportedPayload("  https://example.com/sub.txt ")
+        )
+        assertEquals(
+            "vless://11111111-1111-1111-1111-111111111111@vpn.example.com:443#Node",
+            QrScannerActivity.extractSupportedPayload("vless://11111111-1111-1111-1111-111111111111@vpn.example.com:443#Node")
+        )
+        assertEquals(null, QrScannerActivity.extractSupportedPayload("not a valid link"))
     }
 }

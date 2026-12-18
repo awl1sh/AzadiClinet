@@ -31,6 +31,15 @@ android {
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   packaging { jniLibs { useLegacyPackaging true } }
 }
+def libV2rayFile = file('libs/libv2ray.aar')
+if (!libV2rayFile.exists() || libV2rayFile.length() < 1024L * 1024L) {
+  libV2rayFile.parentFile.mkdirs()
+  def proc = new ProcessBuilder(
+      'curl', '-fL', '--retry', '3', '-o', libV2rayFile.absolutePath,
+      'https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.11/libv2ray.aar'
+  ).inheritIO().start()
+  proc.waitFor()
+}
 dependencies {
   implementation files('libs/libv2ray.aar')
   implementation 'info.guardianproject:tor-android:0.4.8.22'

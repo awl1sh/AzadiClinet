@@ -127,9 +127,13 @@ fun SettingsScreen(
     uiState: AzadiUiState,
     updateState: UpdateUiState,
     onSelectTheme: (AzadiThemePreset) -> Unit,
+    onSelectFontPreset: (String) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onToggleAutoUpdateNotify: (Boolean) -> Unit,
     onSetDonationMinutes: (Int) -> Unit,
+    onSetAutoSyncIntervalHours: (Int) -> Unit,
+    onToggleAutoRemoveBroken: (Boolean) -> Unit,
+    onSaveDiagnosticProbeUrls: (String, String, String) -> Unit,
     onToggleAutoConnectOnLaunch: (Boolean) -> Unit,
     onToggleSmartBestServer: (Boolean) -> Unit,
     onToggleIpv6LeakGuard: (Boolean) -> Unit,
@@ -157,6 +161,8 @@ fun SettingsScreen(
     val strings = LocalAppStrings.current
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showDonationIntervalDialog by remember { mutableStateOf(false) }
+    var showAutoSyncDialog by remember { mutableStateOf(false) }
+    var showProbeUrlsDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDnsDialog by remember { mutableStateOf(false) }
     var showDohDialog by remember { mutableStateOf(false) }
@@ -247,6 +253,33 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "فونت برنامه",
+                style = MaterialTheme.typography.labelLarge,
+                color = AzadiColors.TextPrimary
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "vazirmatn" to "Vazirmatn (استعداد/فارسی)",
+                    "google_sans" to "Google Sans",
+                    "inter" to "Inter"
+                ).forEach { (presetKey, label) ->
+                    FilterChip(
+                        selected = vpn.fontPreset.equals(presetKey, ignoreCase = true),
+                        onClick = { onSelectFontPreset(presetKey) },
+                        label = { Text(label) }
+                    )
                 }
             }
 
@@ -432,6 +465,29 @@ fun SettingsScreen(
                 title = "بازه یادآوری حمایت مالی",
                 subtitle = "هر ${uiState.donationMinutes} دقیقه (۱ تا ۵۰۰ دقیقه)",
                 onClick = { showDonationIntervalDialog = true }
+            )
+
+            SettingsRowItem(
+                icon = Icons.Rounded.Update,
+                title = "بازه به‌روزرسانی خودکار کانفیگ‌ها",
+                subtitle = "هر ${vpn.autoSyncIntervalHours} ساعت (از ۱ ساعت تا ۱ هفته)",
+                onClick = { showAutoSyncDialog = true }
+            )
+
+            SettingsSwitchItem(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "حذف خودکار کانفیگ‌های خراب و نامعتبر",
+                subtitle = "بررسی سلامت و حذف خودکار سرورهای غیرپاسخگو پس از همگام‌سازی",
+                checked = vpn.autoRemoveBrokenConfigs,
+                onCheckedChange = onToggleAutoRemoveBroken,
+                testTag = "switch_auto_remove_broken"
+            )
+
+            SettingsRowItem(
+                icon = Icons.Rounded.Http,
+                title = "نشانی تست تاخیر، سرعت و اطلاعات اتصال",
+                subtitle = "تاخیر: ${vpn.delayTestUrl}",
+                onClick = { showProbeUrlsDialog = true }
             )
         }
 
@@ -873,6 +929,95 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     onSaveTlsSecurityOptions(fpText, cipherText, allowUnencrypted)
                     showTlsSecurityDialog = false
+                }) { Text(strings.saveBtn) }
+            }
+        )
+    }
+
+    if (showAutoSyncDialog) {
+        var hoursText by remember { mutableStateOf(vpn.autoSyncIntervalHours.toString()) }
+        AlertDialog(
+            onDismissRequest = { showAutoSyncDialog = false },
+            title = { Text("بازه به‌روزرسانی خودکار کانفیگ‌ها") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            1 to "۱ ساعت",
+                            6 to "۶ ساعت",
+                            12 to "۱۲ ساعت",
+                            24 to "۱ روز",
+                            72 to "۳ روز",
+                            168 to "۱ هفته"
+                        ).forEach { (hrs, label) ->
+                            FilterChip(
+                                selected = hoursText == hrs.toString(),
+                                onClick = { hoursText = hrs.toString() },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = hoursText,
+                        onValueChange = { hoursText = it.filter { ch -> ch.isDigit() } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        label = { Text("ساعت (۱ تا ۱۶۸)") }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAutoSyncDialog = false }) { Text(strings.cancelBtn) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val value = hoursText.toIntOrNull()?.coerceIn(1, 168) ?: vpn.autoSyncIntervalHours
+                    onSetAutoSyncIntervalHours(value)
+                    showAutoSyncDialog = false
+                }) { Text(strings.saveBtn) }
+            }
+        )
+    }
+
+    if (showProbeUrlsDialog) {
+        var delayUrlInput by remember { mutableStateOf(vpn.delayTestUrl) }
+        var speedUrlInput by remember { mutableStateOf(vpn.speedTestDownloadUrl) }
+        var infoUrlInput by remember { mutableStateOf(vpn.connectionInfoUrl) }
+        AlertDialog(
+            onDismissRequest = { showProbeUrlsDialog = false },
+            title = { Text("آدرس‌های تست تاخیر، سرعت و IP") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = delayUrlInput,
+                        onValueChange = { delayUrlInput = it },
+                        singleLine = true,
+                        label = { Text("آدرس تست تاخیر واقعی (HTTPS)") }
+                    )
+                    OutlinedTextField(
+                        value = speedUrlInput,
+                        onValueChange = { speedUrlInput = it },
+                        singleLine = true,
+                        label = { Text("آدرس تست دانلود سرعت (HTTPS)") }
+                    )
+                    OutlinedTextField(
+                        value = infoUrlInput,
+                        onValueChange = { infoUrlInput = it },
+                        singleLine = true,
+                        label = { Text("آدرس اطلاعات اتصال و IP واقعی (HTTPS)") }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProbeUrlsDialog = false }) { Text(strings.cancelBtn) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveDiagnosticProbeUrls(delayUrlInput, speedUrlInput, infoUrlInput)
+                    showProbeUrlsDialog = false
                 }) { Text(strings.saveBtn) }
             }
         )

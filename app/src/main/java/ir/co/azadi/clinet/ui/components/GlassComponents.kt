@@ -234,6 +234,78 @@ fun GlassPill(
     }
 }
 
+@Composable
+fun FrostedAzConnectSwitch(
+    isConnected: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trackColor = if (isConnected) {
+        AzadiColors.ConnectedEmerald.copy(alpha = 0.24f)
+    } else {
+        AzadiColors.GlassSurfaceStrong.copy(alpha = 0.72f)
+    }
+    val borderColor = if (isConnected) {
+        AzadiColors.ConnectedEmerald.copy(alpha = 0.65f)
+    } else {
+        AzadiColors.GlassBorderBlue
+    }
+    val thumbColor = if (isConnected) AzadiColors.ConnectedEmerald else AzadiColors.PrimaryBlue
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(role = Role.Switch, onClick = onToggle),
+        shape = RoundedCornerShape(50),
+        color = trackColor,
+        border = BorderStroke(1.25.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!isConnected) {
+                Surface(
+                    shape = CircleShape,
+                    color = thumbColor,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "AZ",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+            Text(
+                text = if (isConnected) "AZ فعال • برای قطع ضربه بزنید" else "کلید کشویی مات AZ • اتصال",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = AzadiColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isConnected) {
+                Surface(
+                    shape = CircleShape,
+                    color = thumbColor,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "AZ",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 fun formatBytes(bytes: Long): String {
     val safe = bytes.coerceAtLeast(0L)
     if (safe < 1024L) return "$safe B"

@@ -73,6 +73,13 @@ data class VpnNetworkSettings(
     val allowUnencryptedPublicLinks: Boolean = true,
     val universalTorPsiphonChain: Boolean = false,
     val tvModeEnabled: Boolean = false,
+    val autoSyncIntervalHours: Int = 6,
+    val lastAutoSyncMillis: Long = 0L,
+    val autoRemoveBrokenConfigs: Boolean = false,
+    val delayTestUrl: String = "https://cp.cloudflare.com/generate_204",
+    val speedTestDownloadUrl: String = "https://speed.cloudflare.com/__down?bytes=2000000",
+    val connectionInfoUrl: String = "https://ipwho.is/",
+    val fontPreset: String = "vazirmatn",
     val aether: AetherConfig = AetherConfig(),
     val activeChainHops: List<String> = emptyList()
 )
@@ -139,6 +146,16 @@ class VpnPreferencesRepository(private val context: Context) {
             allowUnencryptedPublicLinks = prefs.getBoolean("allow_unencrypted_public_links", true),
             universalTorPsiphonChain = prefs.getBoolean("universal_tor_psiphon_chain", false),
             tvModeEnabled = prefs.getBoolean("tv_mode_enabled", false),
+            autoSyncIntervalHours = prefs.getInt("auto_sync_interval_hours", 6).coerceIn(1, 168),
+            lastAutoSyncMillis = prefs.getLong("last_auto_sync_ms", 0L),
+            autoRemoveBrokenConfigs = prefs.getBoolean("auto_remove_broken_configs", false),
+            delayTestUrl = prefs.getString("delay_test_url", "https://cp.cloudflare.com/generate_204")
+                .orEmpty().ifBlank { "https://cp.cloudflare.com/generate_204" },
+            speedTestDownloadUrl = prefs.getString("speed_test_download_url", "https://speed.cloudflare.com/__down?bytes=2000000")
+                .orEmpty().ifBlank { "https://speed.cloudflare.com/__down?bytes=2000000" },
+            connectionInfoUrl = prefs.getString("connection_info_url", "https://ipwho.is/")
+                .orEmpty().ifBlank { "https://ipwho.is/" },
+            fontPreset = prefs.getString("font_preset", "vazirmatn").orEmpty().ifBlank { "vazirmatn" },
             aether = aether,
             activeChainHops = chainHops
         )
@@ -211,6 +228,42 @@ class VpnPreferencesRepository(private val context: Context) {
 
     fun setTvModeEnabled(enabled: Boolean): VpnNetworkSettings {
         prefs.edit().putBoolean("tv_mode_enabled", enabled).apply()
+        return load()
+    }
+
+    fun setAutoSyncIntervalHours(hours: Int): VpnNetworkSettings {
+        prefs.edit().putInt("auto_sync_interval_hours", hours.coerceIn(1, 168)).apply()
+        return load()
+    }
+
+    fun markAutoSyncCompleted(timestampMs: Long = System.currentTimeMillis()): VpnNetworkSettings {
+        prefs.edit().putLong("last_auto_sync_ms", timestampMs).apply()
+        return load()
+    }
+
+    fun setAutoRemoveBrokenConfigs(enabled: Boolean): VpnNetworkSettings {
+        prefs.edit().putBoolean("auto_remove_broken_configs", enabled).apply()
+        return load()
+    }
+
+    fun setDiagnosticProbeUrls(delayUrl: String, speedUrl: String, infoUrl: String): VpnNetworkSettings {
+        val safeDelay = delayUrl.trim().takeIf { it.startsWith("https://") } ?: "https://cp.cloudflare.com/generate_204"
+        val safeSpeed = speedUrl.trim().takeIf { it.startsWith("https://") } ?: "https://speed.cloudflare.com/__down?bytes=2000000"
+        val safeInfo = infoUrl.trim().takeIf { it.startsWith("https://") } ?: "https://ipwho.is/"
+        prefs.edit()
+            .putString("delay_test_url", safeDelay)
+            .putString("speed_test_download_url", safeSpeed)
+            .putString("connection_info_url", safeInfo)
+            .apply()
+        return load()
+    }
+
+    fun setFontPreset(preset: String): VpnNetworkSettings {
+        val safe = when (preset.trim().lowercase()) {
+            "google_sans", "inter", "vazirmatn" -> preset.trim().lowercase()
+            else -> "vazirmatn"
+        }
+        prefs.edit().putString("font_preset", safe).apply()
         return load()
     }
 

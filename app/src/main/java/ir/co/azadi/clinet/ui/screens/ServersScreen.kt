@@ -80,6 +80,7 @@ fun ServersScreen(
     uiState: AzadiUiState,
     onRefresh: () -> Unit,
     onRunRobinHoodPing: () -> Unit,
+    onPurgeBrokenConfigs: () -> Unit,
     onPing: (ConfigCatalog.Entry) -> Unit,
     onSelectAndConnect: (String) -> Unit,
     onSelectOnly: (String) -> Unit,
@@ -179,23 +180,43 @@ fun ServersScreen(
             )
 
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onRunRobinHoodPing,
-                enabled = !uiState.isRunningRobinHoodPing && uiState.entries.isNotEmpty(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("robinhood_auto_ping_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (uiState.isRunningRobinHoodPing) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("در حال تست پینگ ۵تایی همزمان…")
-                } else {
-                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(strings.robinHoodPingBtn)
+                OutlinedButton(
+                    onClick = onRunRobinHoodPing,
+                    enabled = !uiState.isRunningRobinHoodPing && uiState.entries.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("robinhood_auto_ping_button")
+                ) {
+                    if (uiState.isRunningRobinHoodPing) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("پینگ ۵تایی…", maxLines = 1)
+                    } else {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.robinHoodPingBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPurgeBrokenConfigs,
+                    enabled = !uiState.isPurgingBrokenConfigs && uiState.entries.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, AzadiColors.DangerRose.copy(alpha = 0.4f)),
+                    modifier = Modifier.testTag("purge_broken_configs_button")
+                ) {
+                    if (uiState.isPurgingBrokenConfigs) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = AzadiColors.DangerRose, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("حذف خراب‌ها", color = AzadiColors.DangerRose, maxLines = 1)
                 }
             }
 
@@ -302,6 +323,12 @@ fun ServersScreen(
             }
 
             item(key = "builtin_engines") {
+                val torPingBadge = when {
+                    uiState.torStatus.latencyMs >= 0L -> "${uiState.torStatus.latencyMs} ms"
+                    uiState.torStatus.torPortOpen -> "آماده"
+                    else -> "غیرفعال"
+                }
+                val aetherPing = uiState.sniPingResults[uiState.vpnSettings.aether.sni] ?: "HTTP/3"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -309,6 +336,7 @@ fun ServersScreen(
                     BuiltInModeCard(
                         title = "موتور Tor",
                         subtitle = "Socks 9050 · ناشناس‌سازی",
+                        badge = torPingBadge,
                         selected = uiState.currentConfig.equals("tor", ignoreCase = true),
                         onClick = { onSelectAndConnect("tor") },
                         modifier = Modifier.weight(1f)
@@ -316,6 +344,7 @@ fun ServersScreen(
                     BuiltInModeCard(
                         title = "موتور Aether",
                         subtitle = "MASQUE · اندروید ۱۰+",
+                        badge = aetherPing,
                         selected = uiState.currentConfig.equals("aether", ignoreCase = true),
                         onClick = { onSelectAndConnect("aether") },
                         modifier = Modifier.weight(1f)
@@ -365,6 +394,7 @@ fun ServersScreen(
 private fun BuiltInModeCard(
     title: String,
     subtitle: String,
+    badge: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -376,11 +406,22 @@ private fun BuiltInModeCard(
         padding = 12.dp,
         onClick = onClick
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = AzadiColors.TextPrimary
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = AzadiColors.TextPrimary
+            )
+            GlassPill(
+                text = badge,
+                background = AzadiColors.PastelCyan,
+                foreground = AzadiColors.SkyBlue
+            )
+        }
         Spacer(Modifier.height(2.dp))
         Text(
             text = subtitle,
@@ -424,10 +465,18 @@ private fun ServerItemCard(
                         foreground = AzadiColors.SoftPurple
                     )
                     GlassPill(
-                        text = countryTag,
+                        text = countryDisplayLabel(countryTag),
                         background = AzadiColors.PastelCyan,
                         foreground = AzadiColors.SkyBlue
                     )
+                    if (pingText != "تست TCP") {
+                        val isOffline = pingText == "قطع"
+                        GlassPill(
+                            text = pingText,
+                            background = if (isOffline) AzadiColors.PastelRose else AzadiColors.PastelEmerald,
+                            foreground = if (isOffline) AzadiColors.DangerRose else AzadiColors.ConnectedEmerald
+                        )
+                    }
                     if (entry.source == "کاربر") {
                         GlassPill(
                             text = "ساخته/ذخیره‌شده",

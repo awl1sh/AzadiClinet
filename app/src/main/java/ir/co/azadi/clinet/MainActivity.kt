@@ -52,6 +52,21 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* Notification delivery gracefully respects granted/denied state */ }
 
+    private val qrScannerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val payload = result.data?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_PAYLOAD)?.trim().orEmpty()
+            if (payload.isNotEmpty()) {
+                if (payload.startsWith("https://", ignoreCase = true)) {
+                    viewModel.addSubscriptionSource(payload)
+                } else {
+                    viewModel.saveUserConfig(payload, "")
+                }
+            }
+        }
+    }
+
     override fun attachBaseContext(base: Context) {
         val selected = base.getSharedPreferences("azadi_settings", MODE_PRIVATE)
             .getString("language", "system") ?: "system"
@@ -101,6 +116,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onOpenSupport = {
                     startActivity(Intent(this, OnlineSupportActivity::class.java))
+                },
+                onOpenQrScanner = {
+                    qrScannerLauncher.launch(Intent(this, QrScannerActivity::class.java))
                 },
                 onOpenNotificationSettings = { openNotificationSettings() },
                 onOpenExternalUrl = { url -> openExternal(url) },

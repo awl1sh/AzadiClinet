@@ -20,13 +20,16 @@ import ir.co.azadi.clinet.Config
 import ir.co.azadi.clinet.ConfigCatalog
 import ir.co.azadi.clinet.MainActivity
 import ir.co.azadi.clinet.diagnostics.DeviceAndNetworkScanResult
+import ir.co.azadi.clinet.diagnostics.LiveSpeedTestResult
 import ir.co.azadi.clinet.diagnostics.NetworkAndDeviceInspector
+import ir.co.azadi.clinet.diagnostics.TorStatusSnapshot
 import ir.co.azadi.clinet.firefox.FirefoxVpnClient
 import ir.co.azadi.clinet.firefox.LocalSocksProxyEngine
 import ir.co.azadi.clinet.firefox.MozillaVpnServer
 import ir.co.azadi.clinet.firefox.UpstreamTransportMode
 import ir.co.azadi.clinet.geo.IranGeoManager
 import ir.co.azadi.clinet.geo.IranGeoStatus
+import ir.co.azadi.clinet.online.OnlineApiException
 import ir.co.azadi.clinet.online.OnlineCategoryFacet
 import ir.co.azadi.clinet.online.OnlineConfigItem
 import ir.co.azadi.clinet.online.OnlineConfigsClient
@@ -90,6 +93,10 @@ data class OnlineConfigsUiState(
     val isFromCache: Boolean = false,
     val lastFetchedAtMillis: Long = 0L,
     val removedCount: Int = 0,
+    val lastSinceId: Long = 0L,
+    val lastHttpStatus: Int = 200,
+    val lastErrorMessage: String? = null,
+    val incrementalAdded: Int = 0,
     val statusMessage: String = ""
 )
 
@@ -111,6 +118,7 @@ data class AzadiUiState(
     val pingResults: Map<String, String> = emptyMap(),
     val isRefreshingConfigs: Boolean = false,
     val isFindingBestServer: Boolean = false,
+    val isPurgingBrokenConfigs: Boolean = false,
     val catalogStatus: String = "در انتظار دریافت کانفیگ‌ها…",
     val unavailableSources: Int = 0,
     val vpnSettings: VpnNetworkSettings = VpnNetworkSettings(),
@@ -124,6 +132,8 @@ data class AzadiUiState(
     val isUpdatingIranGeo: Boolean = false,
     val diagnosticsResult: DeviceAndNetworkScanResult = DeviceAndNetworkScanResult(),
     val isScanningNetwork: Boolean = false,
+    val speedTestResult: LiveSpeedTestResult = LiveSpeedTestResult(),
+    val torStatus: TorStatusSnapshot = TorStatusSnapshot(),
     val firefoxState: FirefoxVpnUiState = FirefoxVpnUiState(),
     val themePreset: AzadiThemePreset = AzadiThemePreset.OCEAN_GLASS,
     val termsAccepted: Boolean = false,
@@ -177,10 +187,12 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
     init {
         recordUsageAndCheckTimers()
         startTelemetryLoop()
+        startTorStatusLoop()
         refreshConfigs()
         refreshAdminContent()
         loadInitialOnlineCache()
         autoRefreshIranDatIfNeeded()
+        scheduleAutoSyncIfDue()
         updateCoordinator.checkForUpdates(manual = false)
     }
 
@@ -223,10 +235,16 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 isFromCache = cached != null,
                 lastFetchedAtMillis = cached?.fetchedAtMillis ?: 0L,
                 removedCount = onlineClient.getRemovedIds().size,
+                lastSinceId = cached?.lastSinceId ?: onlineClient.getLastSinceId(),
+                lastHttpStatus = cached?.lastHttpStatus ?: 0,
                 statusMessage = if (cached != null) "نمایش ${cached.items.size} کانفیگ از حافظه آفلاین" else ""
             ),
             iranGeoStatus = iranStatus,
             diagnosticsResult = localDiag,
+            speedTestResult = LiveSpeedTestResult(
+                delayTargetUrl = vpnSettings.delayTestUrl,
+                downloadTargetUrl = vpnSettings.speedTestDownloadUrl
+            ),
             firefoxState = FirefoxVpnUiState(
                 account = fxAccount,
                 transportMode = fxMode,
@@ -250,7 +268,32 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadInitialOnlineCache() {
         val url = onlineClient.getServerUrl()
         if (url.isNotBlank()) {
-            refreshOnlineConfigs(silent = true)
+            refreshOnlineConfigs(silent = true, incremental = true)
+        }
+    }
+
+    private fun scheduleAutoSyncIfDue() {
+        val vpn = _uiState.value.vpnSettings
+        val intervalMs = vpn.autoSyncIntervalHours.coerceIn(1, 168) * 3_600_000L
+        if (vpn.lastAutoSyncMillis == 0L || System.currentTimeMillis() - vpn.lastAutoSyncMillis >= intervalMs) {
+            vpnPrefsRepo.markAutoSyncCompleted()
+            if (vpn.autoRemoveBrokenConfigs) {
+                viewModelScope.launch {
+                    delay(4500L)
+                    purgeBrokenConfigs(silent = true)
+                }
+            }
+        }
+    }
+
+    private fun startTorStatusLoop() {
+        viewModelScope.launch {
+            while (true) {
+                val active = _uiState.value.currentConfig
+                val snap = withContext(Dispatchers.IO) { networkInspector.probeTorStatus(active) }
+                _uiState.update { it.copy(torStatus = snap) }
+                delay(3500L)
+            }
         }
     }
 
@@ -584,6 +627,16 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         refreshConfigs()
     }
 
+    private fun mergeWithOnlineCatalog(baseEntries: List<ConfigCatalog.Entry>): List<ConfigCatalog.Entry> {
+        val onlineEntries = _uiState.value.onlineState.items
+            .filter { it.isCompatible }
+            .map {
+                val tag = it.sourceName.ifBlank { it.sourceIdentifier }.ifBlank { "آنلاین" }
+                ConfigCatalog.Entry(it.name, it.rawConfig, tag)
+            }
+        return (baseEntries + onlineEntries).distinctBy { it.config }
+    }
+
     fun refreshConfigs() {
         if (_uiState.value.isRefreshingConfigs) return
         _uiState.update {
@@ -597,16 +650,22 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { ConfigCatalog.fetch(app) }
             }
             result.onSuccess { loaded ->
+                val merged = mergeWithOnlineCatalog(loaded)
                 val unavailable = ConfigCatalog.unavailableSources
                 val failNote = if (unavailable == 0) "" else " · $unavailable منبع در دسترس نبود"
                 val timeStr = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis())
+                val updatedSettings = vpnPrefsRepo.markAutoSyncCompleted()
                 _uiState.update {
                     it.copy(
                         isRefreshingConfigs = false,
-                        entries = loaded,
+                        entries = merged,
+                        vpnSettings = updatedSettings,
                         unavailableSources = unavailable,
-                        catalogStatus = "به‌روزرسانی شد · ${loaded.size} کانفیگ$failNote · $timeStr"
+                        catalogStatus = "به‌روزرسانی شد · ${merged.size} کانفیگ$failNote · $timeStr"
                     )
+                }
+                if (updatedSettings.autoRemoveBrokenConfigs) {
+                    purgeBrokenConfigs(silent = true)
                 }
             }.onFailure {
                 _uiState.update {
@@ -615,6 +674,61 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                         catalogStatus = "دریافت ناموفق بود؛ اتصال اینترنت یا نشانی اشتراک‌ها را بررسی کنید."
                     )
                 }
+            }
+        }
+    }
+
+    fun purgeBrokenConfigs(silent: Boolean = false) {
+        if (_uiState.value.isPurgingBrokenConfigs) return
+        val currentEntries = _uiState.value.entries
+        if (currentEntries.isEmpty()) return
+        _uiState.update { it.copy(isPurgingBrokenConfigs = true) }
+        viewModelScope.launch {
+            try {
+                val semaphore = Semaphore(6)
+                val pingUpdates = mutableMapOf<String, String>()
+                val brokenSet = mutableSetOf<String>()
+                withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        currentEntries.take(60).map { entry ->
+                            async {
+                                semaphore.withPermit {
+                                    val valid = runCatching {
+                                        Config.buildWithAdvancedOptions(entry.config, buildConfigOptions())
+                                        true
+                                    }.getOrDefault(false)
+                                    val ms = if (valid) {
+                                        runCatching { ConfigCatalog.pingMillis(entry.config) }.getOrNull()
+                                    } else {
+                                        null
+                                    }
+                                    if (!valid || ms == null) {
+                                        synchronized(brokenSet) { brokenSet.add(entry.config) }
+                                        synchronized(pingUpdates) { pingUpdates[entry.config] = "قطع" }
+                                        if (entry.source == "کاربر") {
+                                            runCatching { ConfigCatalog.removeConfig(app, entry.config) }
+                                        }
+                                    } else {
+                                        synchronized(pingUpdates) { pingUpdates[entry.config] = "$ms ms" }
+                                    }
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                }
+                val remaining = currentEntries.filterNot { brokenSet.contains(it.config) }
+                _uiState.update { state ->
+                    state.copy(
+                        entries = remaining,
+                        pingResults = state.pingResults + pingUpdates,
+                        catalogStatus = "پاکسازی انجام شد · ${remaining.size} کانفیگ سالم (${brokenSet.size} مورد خراب حذف شد)"
+                    )
+                }
+                if (!silent) {
+                    showSnackbar("${brokenSet.size} کانفیگ خراب/نامعتبر حذف شد")
+                }
+            } finally {
+                _uiState.update { it.copy(isPurgingBrokenConfigs = false) }
             }
         }
     }
@@ -767,6 +881,38 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         showSnackbar(if (enabled) "حالت نمایش تلویزیون (Android TV) فعال شد" else "حالت عادی موبایل فعال شد")
     }
 
+    fun setAutoSyncIntervalHours(hours: Int) {
+        val next = vpnPrefsRepo.setAutoSyncIntervalHours(hours)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar("بازه به‌روزرسانی خودکار روی هر ${next.autoSyncIntervalHours} ساعت تنظیم شد")
+    }
+
+    fun setAutoRemoveBrokenConfigs(enabled: Boolean) {
+        val next = vpnPrefsRepo.setAutoRemoveBrokenConfigs(enabled)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar(if (enabled) "حذف خودکار کانفیگ‌های خراب فعال شد" else "حذف خودکار غیرفعال شد")
+    }
+
+    fun setDiagnosticProbeUrls(delayUrl: String, speedUrl: String, infoUrl: String) {
+        val next = vpnPrefsRepo.setDiagnosticProbeUrls(delayUrl, speedUrl, infoUrl)
+        _uiState.update {
+            it.copy(
+                vpnSettings = next,
+                speedTestResult = it.speedTestResult.copy(
+                    delayTargetUrl = next.delayTestUrl,
+                    downloadTargetUrl = next.speedTestDownloadUrl
+                )
+            )
+        }
+        showSnackbar("نشانی‌های تست تاخیر، سرعت و اطلاعات اتصال ذخیره شد")
+    }
+
+    fun setFontPreset(preset: String) {
+        val next = vpnPrefsRepo.setFontPreset(preset)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar("فونت برنامه تغییر یافت")
+    }
+
     fun saveAetherConfig(config: AetherConfig) {
         val next = vpnPrefsRepo.saveAetherConfig(config)
         _uiState.update { it.copy(vpnSettings = next) }
@@ -890,9 +1036,9 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isScanningNetwork) return
         _uiState.update { it.copy(isScanningNetwork = true) }
         viewModelScope.launch {
-            val doh = _uiState.value.vpnSettings.dohUrl
+            val vpn = _uiState.value.vpnSettings
             val scanned = withContext(Dispatchers.IO) {
-                networkInspector.performFullLiveScan(doh)
+                networkInspector.performFullLiveScan(vpn.dohUrl, vpn.connectionInfoUrl)
             }
             _uiState.update {
                 it.copy(
@@ -900,6 +1046,36 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                     diagnosticsResult = scanned
                 )
             }
+        }
+    }
+
+    fun runLiveSpeedAndDelayTest() {
+        if (_uiState.value.speedTestResult.isRunning) return
+        val vpn = _uiState.value.vpnSettings
+        _uiState.update {
+            it.copy(
+                speedTestResult = it.speedTestResult.copy(
+                    isRunning = true,
+                    errorMessage = null,
+                    delayTargetUrl = vpn.delayTestUrl,
+                    downloadTargetUrl = vpn.speedTestDownloadUrl
+                )
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                networkInspector.measureLiveSpeedAndDelay(vpn.delayTestUrl, vpn.speedTestDownloadUrl)
+            }
+            _uiState.update { it.copy(speedTestResult = result) }
+        }
+    }
+
+    fun refreshTorStatus() {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) {
+                networkInspector.probeTorStatus(_uiState.value.currentConfig)
+            }
+            _uiState.update { it.copy(torStatus = snap) }
         }
     }
 
@@ -1193,14 +1369,19 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         refreshOnlineConfigs(silent = true)
     }
 
-    fun refreshOnlineConfigs(silent: Boolean = false) {
+    fun refreshOnlineConfigs(silent: Boolean = false, incremental: Boolean = false) {
         val current = _uiState.value.onlineState
         if (current.serverUrl.isBlank()) return
         _uiState.update {
             it.copy(
                 onlineState = it.onlineState.copy(
                     isLoading = true,
-                    statusMessage = "در حال دریافت کانفیگ‌های آنلاین…"
+                    lastErrorMessage = null,
+                    statusMessage = if (incremental && current.lastSinceId > 0L) {
+                        "در حال دریافت افزایشی (since_id=${current.lastSinceId})…"
+                    } else {
+                        "در حال دریافت کامل از پنل PHP…"
+                    }
                 )
             )
         }
@@ -1211,34 +1392,60 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                         protocol = current.selectedProtocol,
                         country = current.selectedCountry,
                         source = current.selectedSource,
-                        query = current.query
+                        query = current.query,
+                        limit = 85,
+                        incremental = incremental
                     )
                 }
             }
             result.onSuccess { payload ->
-                _uiState.update {
-                    it.copy(
-                        onlineState = it.onlineState.copy(
-                            items = payload.items,
-                            sources = payload.sources,
-                            protocols = payload.protocols,
-                            countries = payload.countries,
-                            syncStatus = payload.syncStatus,
-                            isLoading = false,
-                            isFromCache = false,
-                            lastFetchedAtMillis = payload.fetchedAtMillis,
-                            removedCount = onlineClient.getRemovedIds().size,
-                            statusMessage = "به‌روزرسانی آنلاین · ${payload.items.size} کانفیگ آماده اتصال"
-                        )
+                val updatedVpn = vpnPrefsRepo.markAutoSyncCompleted()
+                _uiState.update { state ->
+                    val nextOnline = state.onlineState.copy(
+                        items = payload.items,
+                        sources = payload.sources,
+                        protocols = payload.protocols,
+                        countries = payload.countries,
+                        syncStatus = payload.syncStatus,
+                        isLoading = false,
+                        isFromCache = false,
+                        lastFetchedAtMillis = payload.fetchedAtMillis,
+                        removedCount = onlineClient.getRemovedIds().size,
+                        lastSinceId = payload.lastSinceId,
+                        lastHttpStatus = payload.lastHttpStatus,
+                        lastErrorMessage = null,
+                        incrementalAdded = payload.incrementalAdded,
+                        statusMessage = if (incremental && payload.lastSinceId > 0L) {
+                            "همگام‌سازی افزایشی · ${payload.items.size} کانفیگ فعال (since_id=${payload.lastSinceId})"
+                        } else {
+                            "متصل به پنل · ${payload.items.size} کانفیگ تاییدشده"
+                        }
+                    )
+                    val onlineEntries = payload.items
+                        .filter { it.isCompatible }
+                        .map {
+                            ConfigCatalog.Entry(
+                                it.name,
+                                it.rawConfig,
+                                it.sourceName.ifBlank { it.sourceIdentifier }.ifBlank { "آنلاین" }
+                            )
+                        }
+                    val mergedEntries = (state.entries + onlineEntries).distinctBy { it.config }
+                    state.copy(
+                        vpnSettings = updatedVpn,
+                        onlineState = nextOnline,
+                        entries = mergedEntries
                     )
                 }
             }.onFailure { err ->
+                val httpCode = (err as? OnlineApiException)?.httpCode ?: 0
                 val cached = onlineClient.loadCached(
                     protocol = current.selectedProtocol,
                     country = current.selectedCountry,
                     source = current.selectedSource,
                     query = current.query
                 )
+                val friendlyErr = err.message ?: "خطا در ارتباط با سرور"
                 _uiState.update {
                     it.copy(
                         onlineState = it.onlineState.copy(
@@ -1248,17 +1455,24 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                             countries = cached?.countries ?: it.onlineState.countries,
                             syncStatus = cached?.syncStatus ?: it.onlineState.syncStatus,
                             isLoading = false,
-                            isFromCache = cached != null,
+                            isFromCache = cached != null || it.onlineState.items.isNotEmpty(),
                             lastFetchedAtMillis = cached?.fetchedAtMillis ?: it.onlineState.lastFetchedAtMillis,
-                            statusMessage = "خطا در ارتباط آنلاین (${err.message}); نمایش کش آفلاین"
+                            lastHttpStatus = if (httpCode > 0) httpCode else it.onlineState.lastHttpStatus,
+                            lastErrorMessage = friendlyErr,
+                            statusMessage = "$friendlyErr (کش آفلاین فعال است)"
                         )
                     )
                 }
                 if (!silent) {
-                    showSnackbar("دریافت آنلاین ناموفق بود؛ از کش آفلاین استفاده شد")
+                    showSnackbar(friendlyErr)
                 }
             }
         }
+    }
+
+    fun resetAndFullSyncOnline() {
+        onlineClient.resetIncrementalCursor()
+        refreshOnlineConfigs(silent = false, incremental = false)
     }
 
     fun triggerOnlineWorkerSync() {
@@ -1270,10 +1484,21 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(onlineState = it.onlineState.copy(isSyncTriggering = false)) }
             res.onSuccess { msg ->
                 showSnackbar(msg)
-                delay(1500L)
-                refreshOnlineConfigs(silent = true)
+                delay(800L)
+                refreshOnlineConfigs(silent = true, incremental = true)
             }.onFailure { err ->
-                showSnackbar(err.message ?: "ارسال دستور اسکن ناموفق بود")
+                val httpCode = (err as? OnlineApiException)?.httpCode ?: 0
+                if (httpCode > 0) {
+                    _uiState.update {
+                        it.copy(
+                            onlineState = it.onlineState.copy(
+                                lastHttpStatus = httpCode,
+                                lastErrorMessage = err.message
+                            )
+                        )
+                    }
+                }
+                showSnackbar(err.message ?: "بررسی وضعیت سرور ناموفق بود")
             }
         }
     }

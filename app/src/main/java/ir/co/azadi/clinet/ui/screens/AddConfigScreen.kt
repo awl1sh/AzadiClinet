@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ fun AddConfigScreen(
     onAddSubscription: (String) -> Unit,
     onRemoveSubscription: (String) -> Unit,
     onOpenManualScreen: () -> Unit,
+    onOpenQrScanner: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,17 +98,34 @@ fun AddConfigScreen(
                 color = AzadiColors.TextSecondary
             )
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onOpenManualScreen,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AzadiColors.SoftPurple),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("open_manual_server_builder_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.BuildCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("باز کردن صفحه ورود دستی تنظیمات")
+                Button(
+                    onClick = onOpenManualScreen,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AzadiColors.SoftPurple),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_manual_server_builder_button")
+                ) {
+                    Icon(Icons.Rounded.BuildCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("ورود دستی سرور", maxLines = 1)
+                }
+                Button(
+                    onClick = onOpenQrScanner,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AzadiColors.PrimaryBlue),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_qr_scanner_button")
+                ) {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("اسکن کد QR", maxLines = 1)
+                }
             }
         }
 

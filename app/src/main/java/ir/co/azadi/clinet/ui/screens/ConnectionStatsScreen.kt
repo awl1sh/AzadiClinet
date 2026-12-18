@@ -13,16 +13,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,12 +49,16 @@ import ir.co.azadi.clinet.ui.components.detectProtocolLabel
 import ir.co.azadi.clinet.ui.components.formatBytes
 import ir.co.azadi.clinet.ui.components.formatDuration
 import ir.co.azadi.clinet.ui.components.formatSpeed
+import ir.co.azadi.clinet.ui.components.formatTimestamp
 import ir.co.azadi.clinet.ui.theme.AzadiColors
+import java.util.Locale
 
 @Composable
 fun ConnectionStatsScreen(
     uiState: AzadiUiState,
     onToggleConnection: () -> Unit,
+    onRunSpeedTest: () -> Unit,
+    onRefreshTorStatus: () -> Unit,
     onOpenEngineManager: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -180,6 +191,117 @@ fun ConnectionStatsScreen(
             ) {
                 Icon(Icons.Rounded.Build, contentDescription = null)
                 Text("  مدیریت هسته‌های Xray، Tor و Aether")
+            }
+        }
+
+        // Real-Time Direct Speed & RTT Delay Test Card
+        val speed = uiState.speedTestResult
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = AzadiColors.PrimaryBlue)
+                    Text(
+                        text = "تست سرعت و تاخیر واقعی اتصال",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AzadiColors.TextPrimary
+                    )
+                }
+                GlassPill(
+                    text = if (uiState.isConnected) "از طریق VPN" else "مستقیم",
+                    background = if (uiState.isConnected) AzadiColors.PastelEmerald else AzadiColors.PastelBlue,
+                    foreground = if (uiState.isConnected) AzadiColors.ConnectedEmerald else AzadiColors.PrimaryBlue
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            StatInfoRow(
+                "تاخیر واقعی (HTTP RTT)",
+                if (speed.delayMs >= 0L) "${speed.delayMs} ms" else "—"
+            )
+            StatInfoRow(
+                "سرعت دانلود واقعی",
+                if (speed.downloadMbps > 0.0) String.format(Locale.US, "%.2f Mbps", speed.downloadMbps) else "—"
+            )
+            StatInfoRow(
+                "سرعت آپلود واقعی",
+                if (speed.uploadMbps > 0.0) String.format(Locale.US, "%.2f Mbps", speed.uploadMbps) else "—"
+            )
+            StatInfoRow("آخرین اندازه‌گیری", formatTimestamp(speed.measuredAtMillis))
+            speed.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                Text(
+                    text = "خطای تست: $err",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AzadiColors.DangerRose
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onRunSpeedTest,
+                enabled = !speed.isRunning,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (speed.isRunning) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("در حال اندازه‌گیری واقعی دانلود و آپلود…")
+                } else {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("شروع تست سرعت واقعی")
+                }
+            }
+        }
+
+        // Material 3 Tor Bootstrapping & SOCKS Monitor Card
+        val tor = uiState.torStatus
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.VpnLock, contentDescription = null, tint = AzadiColors.SoftPurple)
+                    Text(
+                        text = "داشبورد وضعیت شبکه Tor",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AzadiColors.TextPrimary
+                    )
+                }
+                GlassPill(
+                    text = when {
+                        tor.activeTorMode && tor.torPortOpen -> "متصل به Tor"
+                        tor.torPortOpen -> "پورت ${tor.torSocksPort} آماده"
+                        else -> "غیرفعال"
+                    },
+                    background = if (tor.torPortOpen) AzadiColors.PastelEmerald else AzadiColors.PastelAmber,
+                    foreground = if (tor.torPortOpen) AzadiColors.ConnectedEmerald else AzadiColors.WarningAmber
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            StatInfoRow("پورت محلی SOCKS5", "127.0.0.1:${tor.torSocksPort}")
+            StatInfoRow("حالت فعال Tor / Chain", if (tor.activeTorMode) "فعال" else "آماده‌باش")
+            StatInfoRow("پاسخ‌دهی پورت Tor", if (tor.latencyMs >= 0L) "${tor.latencyMs} ms" else "بسته")
+            StatInfoRow("آخرین بررسی", formatTimestamp(tor.checkedAtMillis))
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onRefreshTorStatus) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("بررسی مجدد وضعیت Tor")
             }
         }
         Spacer(Modifier.height(16.dp))

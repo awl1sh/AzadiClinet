@@ -151,6 +151,7 @@ fun AzadiApp(
     onDisconnect: () -> Unit,
     onOpenEngineManager: () -> Unit,
     onOpenSupport: () -> Unit,
+    onOpenQrScanner: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     onShareApp: (String) -> Unit,
@@ -182,7 +183,10 @@ fun AzadiApp(
         }
     }
 
-    AzadiTheme(preset = uiState.themePreset) {
+    AzadiTheme(
+        preset = uiState.themePreset,
+        fontPreset = uiState.vpnSettings.fontPreset
+    ) {
         CompositionLocalProvider(
             LocalLayoutDirection provides localizedDirection,
             LocalAppStrings provides localizedStrings
@@ -486,6 +490,7 @@ fun AzadiApp(
                                                 currentRoute = AzadiRoute.DIAGNOSTICS
                                                 viewModel.runLiveDiagnosticsScan()
                                             },
+                                            onOpenQrScanner = onOpenQrScanner,
                                             onOpenServers = { currentRoute = AzadiRoute.SERVERS },
                                             onOpenOnlineConfigs = { currentRoute = AzadiRoute.ONLINE_CONFIGS },
                                             onOpenFirefoxVpn = { currentRoute = AzadiRoute.FIREFOX_VPN },
@@ -503,6 +508,7 @@ fun AzadiApp(
                                             uiState = uiState,
                                             onRefresh = { viewModel.refreshConfigs() },
                                             onRunRobinHoodPing = { viewModel.runRobinHoodAutoPing() },
+                                            onPurgeBrokenConfigs = { viewModel.purgeBrokenConfigs() },
                                             onPing = { viewModel.measurePing(it) },
                                             onSelectOnly = {
                                                 viewModel.selectConfig(it)
@@ -520,7 +526,8 @@ fun AzadiApp(
                                         AzadiRoute.ONLINE_CONFIGS -> OnlineConfigsScreen(
                                             state = uiState.onlineState,
                                             onSaveEndpoint = { url, key -> viewModel.saveOnlineEndpoint(url, key) },
-                                            onRefresh = { viewModel.refreshOnlineConfigs() },
+                                            onRefresh = { viewModel.resetAndFullSyncOnline() },
+                                            onIncrementalSync = { viewModel.refreshOnlineConfigs(silent = false, incremental = true) },
                                             onTriggerServerSync = { viewModel.triggerOnlineWorkerSync() },
                                             onFilterChange = { p, c, s, q -> viewModel.setOnlineFilters(p, c, s, q) },
                                             onConnectItem = { item ->
@@ -596,6 +603,7 @@ fun AzadiApp(
                                             onAddSubscription = { url -> viewModel.addSubscriptionSource(url) },
                                             onRemoveSubscription = { url -> viewModel.removeSubscriptionSource(url) },
                                             onOpenManualScreen = { currentRoute = AzadiRoute.MANUAL_CONFIG },
+                                            onOpenQrScanner = onOpenQrScanner,
                                             onOpenUrl = onOpenExternalUrl
                                         )
 
@@ -605,6 +613,8 @@ fun AzadiApp(
                                                 if (uiState.isConnected) onDisconnect()
                                                 else onRequestConnect(uiState.currentConfig)
                                             },
+                                            onRunSpeedTest = { viewModel.runLiveSpeedAndDelayTest() },
+                                            onRefreshTorStatus = { viewModel.refreshTorStatus() },
                                             onOpenEngineManager = onOpenEngineManager
                                         )
 
@@ -633,6 +643,7 @@ fun AzadiApp(
                                             uiState = uiState,
                                             updateState = updateState,
                                             onSelectTheme = { preset -> viewModel.setThemePreset(preset) },
+                                            onSelectFontPreset = { preset -> viewModel.setFontPreset(preset) },
                                             onSelectLanguage = { code ->
                                                 viewModel.setLanguage(code)
                                                 onRecreateForLanguage()
@@ -641,6 +652,9 @@ fun AzadiApp(
                                                 viewModel.updateCoordinator.setAutoCheckNotifications(enabled)
                                             },
                                             onSetDonationMinutes = { viewModel.setDonationIntervalMinutes(it) },
+                                            onSetAutoSyncIntervalHours = { hrs -> viewModel.setAutoSyncIntervalHours(hrs) },
+                                            onToggleAutoRemoveBroken = { enabled -> viewModel.setAutoRemoveBrokenConfigs(enabled) },
+                                            onSaveDiagnosticProbeUrls = { d, s, i -> viewModel.setDiagnosticProbeUrls(d, s, i) },
                                             onToggleAutoConnectOnLaunch = { viewModel.setAutoConnectOnLaunch(it) },
                                             onToggleSmartBestServer = { viewModel.setSmartBestServer(it) },
                                             onToggleIpv6LeakGuard = { viewModel.setBlockIpv6Leaks(it) },

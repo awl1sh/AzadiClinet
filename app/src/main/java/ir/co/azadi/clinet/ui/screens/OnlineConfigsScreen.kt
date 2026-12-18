@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.co.azadi.clinet.online.OnlineConfigItem
@@ -65,6 +69,7 @@ fun OnlineConfigsScreen(
     state: OnlineConfigsUiState,
     onSaveEndpoint: (String, String) -> Unit,
     onRefresh: () -> Unit,
+    onIncrementalSync: () -> Unit,
     onTriggerServerSync: () -> Unit,
     onFilterChange: (protocol: String, country: String, source: String, query: String) -> Unit,
     onConnectItem: (OnlineConfigItem) -> Unit,
@@ -73,9 +78,12 @@ fun OnlineConfigsScreen(
     onRestoreRemovedItems: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showServerEditor by remember(state.serverUrl) { mutableStateOf(state.serverUrl.isBlank()) }
+    var showServerEditor by remember(state.serverUrl, state.apiKey) {
+        mutableStateOf(state.serverUrl.isBlank() || state.apiKey.isBlank())
+    }
     var urlInput by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
     var apiKeyInput by remember(state.apiKey) { mutableStateOf(state.apiKey) }
+    var revealApiKey by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -134,7 +142,8 @@ fun OnlineConfigsScreen(
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
-                        label = { Text("نشانی HTTPS سرور مرکزی (مثال: https://api.example.com)") },
+                        label = { Text("نشانی HTTPS سرور مرکزی (ConfigHub API v1)") },
+                        placeholder = { Text("https://hajirobot.ir/azadivpn/public/api/v1") },
                         leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                         singleLine = true,
                         modifier = Modifier
@@ -145,8 +154,21 @@ fun OnlineConfigsScreen(
                     OutlinedTextField(
                         value = apiKeyInput,
                         onValueChange = { apiKeyInput = it },
-                        label = { Text("کلید API (اختیاری در صورت فعال‌بودن در سرور)") },
+                        label = { Text("کلید X-API-Key (ذخیره‌سازی امن با Android Keystore)") },
                         leadingIcon = { Icon(Icons.Rounded.SettingsEthernet, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { revealApiKey = !revealApiKey }) {
+                                Icon(
+                                    imageVector = if (revealApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (revealApiKey) "مخفی کردن کلید" else "نمایش کلید"
+                                )
+                            }
+                        },
+                        visualTransformation = if (revealApiKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -182,20 +204,47 @@ fun OnlineConfigsScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val hasError = state.lastErrorMessage != null
                     GlassPill(
-                        text = if (state.isFromCache) "حالت آفلاین / کش" else "متصل به API",
-                        background = if (state.isFromCache) AzadiColors.PastelAmber else AzadiColors.PastelEmerald,
-                        foreground = if (state.isFromCache) AzadiColors.WarningAmber else AzadiColors.ConnectedEmerald
+                        text = when {
+                            hasError && state.lastHttpStatus > 0 -> "خطا HTTP ${state.lastHttpStatus}"
+                            state.isFromCache -> "کش آفلاین فعال"
+                            else -> "متصل به API (200)"
+                        },
+                        background = when {
+                            hasError -> AzadiColors.PastelRose
+                            state.isFromCache -> AzadiColors.PastelAmber
+                            else -> AzadiColors.PastelEmerald
+                        },
+                        foreground = when {
+                            hasError -> AzadiColors.DangerRose
+                            state.isFromCache -> AzadiColors.WarningAmber
+                            else -> AzadiColors.ConnectedEmerald
+                        }
                     )
                     state.syncStatus?.let { st ->
+                        val workerLabel = if (st.workerEnabled) {
+                            "کارگر: ${st.workerStatus.ifBlank { "فعال" }}"
+                        } else {
+                            "کارگر غیرفعال"
+                        }
                         GlassPill(
-                            text = "${st.activeChannels} کانال · ${st.approvedConfigs} تاییدشده",
+                            text = "$workerLabel · ${st.approvedConfigs} تاییدشده",
                             background = AzadiColors.PastelBlue,
                             foreground = AzadiColors.PrimaryBlue
+                        )
+                    }
+                    if (state.lastSinceId > 0L) {
+                        GlassPill(
+                            text = "since_id: ${state.lastSinceId}",
+                            background = AzadiColors.PastelPurple,
+                            foreground = AzadiColors.SoftPurple
                         )
                     }
                 }
@@ -206,8 +255,15 @@ fun OnlineConfigsScreen(
                         "آخرین دریافت: ${formatTimestamp(state.lastFetchedAtMillis)}"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = AzadiColors.TextSecondary
+                    color = if (state.lastErrorMessage != null) AzadiColors.DangerRose else AzadiColors.TextSecondary
                 )
+                state.syncStatus?.lastSyncedAt?.takeIf { it.isNotBlank() }?.let { synced ->
+                    Text(
+                        text = "آخرین اجرای کارگر سرور: ${formatIsoDate(synced)} · آخرین همگام‌سازی کلاینت: ${formatTimestamp(state.lastFetchedAtMillis)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AzadiColors.TextMuted
+                    )
+                }
 
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -215,7 +271,7 @@ fun OnlineConfigsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = onRefresh,
+                        onClick = onIncrementalSync,
                         enabled = !state.isLoading && state.serverUrl.isNotBlank(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -232,7 +288,16 @@ fun OnlineConfigsScreen(
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
-                        Text("به‌روزرسانی لیست")
+                        Text("همگام‌سازی جدید", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onRefresh,
+                        enabled = !state.isLoading && state.serverUrl.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
+                        modifier = Modifier.testTag("online_full_sync_button")
+                    ) {
+                        Text("کل صفحه", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = onTriggerServerSync,
@@ -241,9 +306,7 @@ fun OnlineConfigsScreen(
                         border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
                         modifier = Modifier.testTag("online_sync_worker_button")
                     ) {
-                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("اسکن تلگرام")
+                        Icon(Icons.Rounded.Sync, contentDescription = "وضعیت سرور", modifier = Modifier.size(18.dp))
                     }
                 }
             }

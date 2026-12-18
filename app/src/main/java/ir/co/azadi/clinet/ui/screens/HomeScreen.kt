@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SupportAgent
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.co.azadi.clinet.ui.AzadiUiState
+import ir.co.azadi.clinet.ui.components.FrostedAzConnectSwitch
 import ir.co.azadi.clinet.ui.components.GlassCard
 import ir.co.azadi.clinet.ui.components.GlassPill
 import ir.co.azadi.clinet.ui.components.detectProtocolLabel
@@ -96,6 +98,7 @@ fun HomeScreen(
     onToggleConnection: () -> Unit,
     onSmartConnect: () -> Unit,
     onOpenDiagnosticsScan: () -> Unit,
+    onOpenQrScanner: () -> Unit,
     onOpenServers: () -> Unit,
     onOpenOnlineConfigs: () -> Unit,
     onOpenFirefoxVpn: () -> Unit,
@@ -202,6 +205,17 @@ fun HomeScreen(
                 )
 
                 Spacer(Modifier.height(14.dp))
+
+                FrostedAzConnectSwitch(
+                    isConnected = uiState.isConnected,
+                    onToggle = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleConnection()
+                    },
+                    modifier = Modifier.testTag("frosted_az_switch")
+                )
+
+                Spacer(Modifier.height(10.dp))
 
                 Text(
                     text = if (uiState.isConnected) strings.tapToDisconnect else strings.tapToConnect,
@@ -490,13 +504,22 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             QuickAccessCard(
+                title = "اسکن کد QR",
+                subtitle = "دوربین · لینک اشتراک / سرور",
+                icon = Icons.Rounded.QrCodeScanner,
+                iconBg = AzadiColors.PastelCyan,
+                iconTint = AzadiColors.SkyBlue,
+                onClick = onOpenQrScanner,
+                modifier = Modifier.weight(1f)
+            )
+            QuickAccessCard(
                 title = strings.drawerSupport,
                 subtitle = "ارسال تیکت و راهنمایی آنلاین",
                 icon = Icons.Rounded.SupportAgent,
                 iconBg = AzadiColors.PastelBlue,
                 iconTint = AzadiColors.PrimaryBlue,
                 onClick = onOpenSupport,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
         }
 

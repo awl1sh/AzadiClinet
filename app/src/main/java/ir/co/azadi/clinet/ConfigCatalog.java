@@ -31,6 +31,7 @@ public final class ConfigCatalog {
       "https://raw.githubusercontent.com/patterniha/Free-Configs/refs/heads/main/configs.txt#AzadiVPN-RobinHood",
       "https://raw.githubusercontent.com/hamedp-71/Masque-Warp/refs/heads/main/hp.txt#AzadiVPN-MASQUE-WARP",
       "https://raw.githubusercontent.com/hamedp-71/Clash-hp/refs/heads/main/hp.txt#AzadiVPN-Clash-HP",
+      "https://gitverse.ru/api/repos/flaafix/AetrisVPN_Black_list/raw/branch/master/configs.txt#AzadiVPN-Aetris",
       "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/aether#AzadiVPN-Aether",
       "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/mahsa#AzadiVPN-Freedom",
       "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt#AzadiVPN-MCI",
