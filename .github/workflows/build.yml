@@ -1,3 +1,8 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
 - name: Check Keystore Alias
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -7,11 +12,6 @@
 
           keytool -list -keystore "$RUNNER_TEMP/check.jks" \
             -storepass "$STORE_PASSWORD"
-name: Build APK
-on: [push, workflow_dispatch]
-permissions:
-  contents: read
-jobs:
   build:
     runs-on: ubuntu-latest
     steps:
