@@ -99,9 +99,9 @@ fun CinematicEntranceOverlay(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFF070C18),
-                        Color(0xFF0F1B38),
-                        Color(0xFF1A103D)
+                        Color(0xFFEAF4FF),
+                        Color(0xFFDCEBFF),
+                        Color(0xFFF5FAFF)
                     )
                 )
             )
@@ -164,30 +164,30 @@ fun CinematicEntranceOverlay(
             Spacer(Modifier.height(26.dp))
 
             Text(
-                text = "AzadiVPN · آزادی وی‌پی‌ان",
+                text = "AzadiClient · آزادی وی‌پی‌ان",
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = AzadiColors.TextPrimary,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "AzadiClinet · آزادی کلاینت",
+                text = "اتصال امن، سریع و آزاد",
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFF93C5FD),
+                color = AzadiColors.PrimaryBlue,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Xray v26.12.15 · Aether v2.5.2 · Tor · MASQUE HTTP/3",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFCBD5E1),
+                color = AzadiColors.TextSecondary,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(28.dp))
             Text(
                 text = "برای ورود سریع لمس کنید",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF94A3B8)
+                color = AzadiColors.TextMuted
             )
         }
     }

@@ -26,8 +26,7 @@ enum class AzadiThemePreset(val id: String) {
     OCEAN_GLASS("ocean_glass"),
     PURPLE_AURORA("purple_aurora"),
     EMERALD_MINT("emerald_mint"),
-    WARM_SUNSET("warm_sunset"),
-    MIDNIGHT_DARK("midnight_dark");
+    WARM_SUNSET("warm_sunset");
 
     companion object {
         fun fromId(id: String?): AzadiThemePreset =
@@ -70,36 +69,36 @@ data class AzadiPalette(
 )
 
 private val OceanPalette = AzadiPalette(
-    isDark = true,
-    canvasTop = Color(0xFF061A45),
-    canvasMiddle = Color(0xFF08265C),
-    canvasBottom = Color(0xFF071638),
-    glowPrimary = Color(0x5538BDF8),
-    glowSecondary = Color(0x448B5CF6),
-    glowTertiary = Color(0x352563EB),
-    glassSurface = Color(0xB8173A78),
-    glassSurfaceStrong = Color(0xE01A4388),
-    drawerContainer = Color(0xF5082458),
-    glassBorder = Color(0x55B8E9FF),
-    glassBorderBlue = Color(0x8838BDF8),
-    glassShadow = Color(0x55020B25),
-    primaryBlue = Color(0xFF39BDF8),
-    skyBlue = Color(0xFF35D9F2),
-    softIndigo = Color(0xFF7898FF),
-    softPurple = Color(0xFFB39BFF),
-    pastelBlue = Color(0xFF174B91),
-    pastelPurple = Color(0xFF343B82),
-    pastelCyan = Color(0xFF14536D),
-    connectedEmerald = Color(0xFF20D89A),
-    connectedMint = Color(0xFF22C997),
-    pastelEmerald = Color(0xFF075C52),
-    warningAmber = Color(0xFFFFC45B),
-    pastelAmber = Color(0xFF694C20),
-    dangerRose = Color(0xFFFF718D),
-    pastelRose = Color(0xFF702C4A),
-    textPrimary = Color(0xFFF4FAFF),
-    textSecondary = Color(0xFFC5DDF8),
-    textMuted = Color(0xFF91B5DC)
+    isDark = false,
+    canvasTop = Color(0xFFF0F7FF),
+    canvasMiddle = Color(0xFFE7F2FF),
+    canvasBottom = Color(0xFFF7FBFF),
+    glowPrimary = Color(0x5038BDF8),
+    glowSecondary = Color(0x368B5CF6),
+    glowTertiary = Color(0x302563EB),
+    glassSurface = Color(0xDFFFFFFF),
+    glassSurfaceStrong = Color(0xF2FFFFFF),
+    drawerContainer = Color(0xF5F5FAFF),
+    glassBorder = Color(0xE6FFFFFF),
+    glassBorderBlue = Color(0x663B82F6),
+    glassShadow = Color(0x1C2563EB),
+    primaryBlue = Color(0xFF1769D2),
+    skyBlue = Color(0xFF089ACB),
+    softIndigo = Color(0xFF4F63D9),
+    softPurple = Color(0xFF7555C9),
+    pastelBlue = Color(0xFFDCEBFF),
+    pastelPurple = Color(0xFFEAE4FF),
+    pastelCyan = Color(0xFFDDF6FF),
+    connectedEmerald = Color(0xFF059669),
+    connectedMint = Color(0xFF10B981),
+    pastelEmerald = Color(0xFFD1FAE5),
+    warningAmber = Color(0xFFD97706),
+    pastelAmber = Color(0xFFFEF3C7),
+    dangerRose = Color(0xFFE11D48),
+    pastelRose = Color(0xFFFFE4E6),
+    textPrimary = Color(0xFF10264A),
+    textSecondary = Color(0xFF456184),
+    textMuted = Color(0xFF6D86A5)
 )
 
 private val PurpleAuroraPalette = OceanPalette.copy(
@@ -156,45 +155,11 @@ private val WarmSunsetPalette = OceanPalette.copy(
     pastelCyan = Color(0xFFFEF3C7)
 )
 
-private val MidnightDarkPalette = AzadiPalette(
-    isDark = true,
-    canvasTop = Color(0xFF090E1A),
-    canvasMiddle = Color(0xFF0F172A),
-    canvasBottom = Color(0xFF131129),
-    glowPrimary = Color(0x4438BDF8),
-    glowSecondary = Color(0x3A8B5CF6),
-    glowTertiary = Color(0x3210B981),
-    glassSurface = Color(0xB8182238),
-    glassSurfaceStrong = Color(0xE01E293B),
-    drawerContainer = Color(0xF50F172A),
-    glassBorder = Color(0x3894A3B8),
-    glassBorderBlue = Color(0x5238BDF8),
-    glassShadow = Color(0x45000000),
-    primaryBlue = Color(0xFF38BDF8),
-    skyBlue = Color(0xFF22D3EE),
-    softIndigo = Color(0xFF818CF8),
-    softPurple = Color(0xFFA78BFA),
-    pastelBlue = Color(0xFF1E3A5F),
-    pastelPurple = Color(0xFF312E81),
-    pastelCyan = Color(0xFF164E63),
-    connectedEmerald = Color(0xFF34D399),
-    connectedMint = Color(0xFF10B981),
-    pastelEmerald = Color(0xFF064E3B),
-    warningAmber = Color(0xFFFBBF24),
-    pastelAmber = Color(0xFF78350F),
-    dangerRose = Color(0xFFFB7185),
-    pastelRose = Color(0xFF881337),
-    textPrimary = Color(0xFFF1F5F9),
-    textSecondary = Color(0xFFCBD5E1),
-    textMuted = Color(0xFF94A3B8)
-)
-
 fun paletteForPreset(preset: AzadiThemePreset): AzadiPalette = when (preset) {
     AzadiThemePreset.OCEAN_GLASS -> OceanPalette
     AzadiThemePreset.PURPLE_AURORA -> PurpleAuroraPalette
     AzadiThemePreset.EMERALD_MINT -> EmeraldMintPalette
     AzadiThemePreset.WARM_SUNSET -> WarmSunsetPalette
-    AzadiThemePreset.MIDNIGHT_DARK -> MidnightDarkPalette
 }
 
 val LocalAzadiPalette = staticCompositionLocalOf { OceanPalette }

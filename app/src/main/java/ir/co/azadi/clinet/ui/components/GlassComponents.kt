@@ -113,7 +113,7 @@ fun GlassCanvasBackground(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 26.dp,
     containerColor: Color = AzadiColors.GlassSurface,
     borderColor: Color = AzadiColors.GlassBorder,
     padding: Dp = 16.dp,
@@ -123,10 +123,19 @@ fun GlassCard(
     val shape = RoundedCornerShape(cornerRadius)
     val baseMod = modifier
         .shadow(
-            elevation = 10.dp,
+            elevation = 14.dp,
             shape = shape,
             ambientColor = AzadiColors.GlassShadow,
             spotColor = AzadiColors.GlassShadow
+        )
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                colors = listOf(
+                    containerColor.copy(alpha = 0.96f),
+                    containerColor.copy(alpha = 0.82f)
+                )
+            )
         )
     Surface(
         modifier = if (onClick != null) {
@@ -156,7 +165,14 @@ fun GlassTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(AzadiColors.GlassSurfaceStrong, AzadiColors.GlassSurface.copy(alpha = 0.86f))
+                )
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -176,7 +192,7 @@ fun GlassTopBar(
         Image(
             painter = painterResource(id = R.drawable.ic_launcher_foreground),
             contentDescription = "AzadiClient",
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(40.dp)
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
