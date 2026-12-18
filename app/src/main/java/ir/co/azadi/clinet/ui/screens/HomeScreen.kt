@@ -40,13 +40,16 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +82,7 @@ import ir.co.azadi.clinet.ui.components.detectProtocolLabel
 import ir.co.azadi.clinet.ui.components.formatBytes
 import ir.co.azadi.clinet.ui.components.formatDuration
 import ir.co.azadi.clinet.ui.components.formatSpeed
+import ir.co.azadi.clinet.ui.i18n.LocalAppStrings
 import ir.co.azadi.clinet.ui.theme.AzadiColors
 import ir.co.azadi.clinet.update.UpdateUiState
 
@@ -88,15 +92,21 @@ fun HomeScreen(
     updateState: UpdateUiState,
     onToggleConnection: () -> Unit,
     onSmartConnect: () -> Unit,
+    onOpenDiagnosticsScan: () -> Unit,
     onOpenServers: () -> Unit,
     onOpenOnlineConfigs: () -> Unit,
+    onOpenFirefoxVpn: () -> Unit,
+    onOpenManualConfig: () -> Unit,
+    onOpenAetherChain: () -> Unit,
     onOpenAddConfig: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenUpdate: () -> Unit,
     onOpenSupport: () -> Unit,
+    onShareApp: () -> Unit,
     onDismissOptionalUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val scroll = rememberScrollState()
     val showBanner = updateState.hasUpdate &&
@@ -137,7 +147,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassPill(
-                        text = if (uiState.isConnected) "متصل به شبکه امن" else "آماده اتصال",
+                        text = if (uiState.isConnected) strings.connectedBadge else strings.readyBadge,
                         background = if (uiState.isConnected) AzadiColors.PastelEmerald else AzadiColors.PastelBlue,
                         foreground = if (uiState.isConnected) AzadiColors.ConnectedEmerald else AzadiColors.PrimaryBlue,
                         icon = Icons.Rounded.Shield
@@ -164,6 +174,8 @@ fun HomeScreen(
 
                 ConnectOrbButton(
                     isConnected = uiState.isConnected,
+                    connectLabel = strings.connectBtn,
+                    disconnectLabel = strings.disconnectBtn,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onToggleConnection()
@@ -173,7 +185,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(14.dp))
 
                 Text(
-                    text = if (uiState.isConnected) "برای قطع اتصال لمس کنید" else "برای اتصال امن لمس کنید",
+                    text = if (uiState.isConnected) strings.tapToDisconnect else strings.tapToConnect,
                     style = MaterialTheme.typography.bodyMedium,
                     color = AzadiColors.TextSecondary
                 )
@@ -185,7 +197,9 @@ fun HomeScreen(
                     enabled = !uiState.isFindingBestServer,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
-                    modifier = Modifier.testTag("smart_connect_button")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_connect_button")
                 ) {
                     if (uiState.isFindingBestServer) {
                         CircularProgressIndicator(
@@ -193,7 +207,7 @@ fun HomeScreen(
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("در حال یافتن سریع‌ترین سرور…")
+                        Text(strings.smartConnecting)
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
@@ -202,8 +216,37 @@ fun HomeScreen(
                             tint = AzadiColors.PrimaryBlue
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("اتصال هوشمند به سریع‌ترین سرور")
+                        Text(strings.smartConnectBtn)
                     }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Separate Live IP, DNS & Device Specs Scan Button on Connection Screen
+                Button(
+                    onClick = onOpenDiagnosticsScan,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AzadiColors.PastelCyan,
+                        contentColor = AzadiColors.TextPrimary
+                    ),
+                    border = BorderStroke(1.dp, AzadiColors.SkyBlue.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_scan_diagnostics_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NetworkCheck,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = AzadiColors.SkyBlue
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.scanIpDnsBtn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -214,21 +257,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TelemetryMiniTile(
-                        title = "سرعت دانلود",
+                        title = strings.downloadSpeed,
                         value = formatSpeed(uiState.downloadSpeedBps),
                         icon = Icons.Rounded.ArrowDownward,
                         accent = AzadiColors.PrimaryBlue,
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryMiniTile(
-                        title = "سرعت آپلود",
+                        title = strings.uploadSpeed,
                         value = formatSpeed(uiState.uploadSpeedBps),
                         icon = Icons.Rounded.ArrowUpward,
                         accent = AzadiColors.SoftPurple,
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryMiniTile(
-                        title = "حجم مصرفی",
+                        title = strings.trafficUsed,
                         value = formatBytes(uiState.sessionRxBytes + uiState.sessionTxBytes),
                         icon = Icons.Rounded.DataUsage,
                         accent = AzadiColors.ConnectedEmerald,
@@ -255,7 +298,7 @@ fun HomeScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Dns,
-                            contentDescription = "سرور انتخاب‌شده",
+                            contentDescription = strings.selectedServer,
                             tint = AzadiColors.PrimaryBlue
                         )
                     }
@@ -267,7 +310,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "سرور انتخاب‌شده",
+                            text = strings.selectedServer,
                             style = MaterialTheme.typography.labelMedium,
                             color = AzadiColors.TextSecondary
                         )
@@ -304,7 +347,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = "انتخاب سرور",
+                        text = strings.selectServerBtn,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -313,7 +356,7 @@ fun HomeScreen(
 
         // Quick Access Grid
         Text(
-            text = "دسترسی سریع",
+            text = strings.quickAccess,
             style = MaterialTheme.typography.titleMedium,
             color = AzadiColors.TextPrimary,
             modifier = Modifier.padding(horizontal = 4.dp)
@@ -324,7 +367,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             QuickAccessCard(
-                title = "کانفیگ‌های آنلاین",
+                title = strings.routeOnlineConfigs,
                 subtitle = if (uiState.onlineState.items.isNotEmpty()) {
                     "${uiState.onlineState.items.size} کانفیگ تاییدشده"
                 } else {
@@ -337,12 +380,16 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             )
             QuickAccessCard(
-                title = "افزودن کانفیگ",
-                subtitle = "VLESS · VMess · اشتراک",
-                icon = Icons.Rounded.AddCircleOutline,
-                iconBg = AzadiColors.PastelCyan,
-                iconTint = AzadiColors.SkyBlue,
-                onClick = onOpenAddConfig,
+                title = strings.routeFirefoxVpn,
+                subtitle = if (uiState.firefoxState.proxyStats.running) {
+                    "پروکسی فعال :${uiState.firefoxState.proxyStats.listenPort}"
+                } else {
+                    "موزیلا · TLS فرگمنت · DoH"
+                },
+                icon = Icons.Rounded.VpnLock,
+                iconBg = AzadiColors.PastelAmber,
+                iconTint = AzadiColors.WarningAmber,
+                onClick = onOpenFirefoxVpn,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -352,7 +399,16 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             QuickAccessCard(
-                title = "وضعیت و مصرف",
+                title = strings.routeAddConfig,
+                subtitle = "VLESS · VMess · ساخت دستی",
+                icon = Icons.Rounded.AddCircleOutline,
+                iconBg = AzadiColors.PastelCyan,
+                iconTint = AzadiColors.SkyBlue,
+                onClick = onOpenAddConfig,
+                modifier = Modifier.weight(1f)
+            )
+            QuickAccessCard(
+                title = strings.routeStats,
                 subtitle = "سرعت لحظه‌ای و ترافیک",
                 icon = Icons.Rounded.Tune,
                 iconBg = AzadiColors.PastelPurple,
@@ -360,13 +416,28 @@ fun HomeScreen(
                 onClick = onOpenStats,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             QuickAccessCard(
-                title = "به‌روزرسانی برنامه",
+                title = strings.routeUpdate,
                 subtitle = if (updateState.hasUpdate) "نسخه جدید موجود است" else "نسخه ${updateState.installedVersionName}",
                 icon = Icons.Rounded.SystemUpdate,
                 iconBg = if (updateState.hasUpdate) AzadiColors.PastelAmber else AzadiColors.PastelCyan,
                 iconTint = if (updateState.hasUpdate) AzadiColors.WarningAmber else AzadiColors.SkyBlue,
                 onClick = onOpenUpdate,
+                modifier = Modifier.weight(1f)
+            )
+            QuickAccessCard(
+                title = strings.drawerShareApp,
+                subtitle = "hajirobot.ir/azadiclinet",
+                icon = Icons.Rounded.Share,
+                iconBg = AzadiColors.PastelEmerald,
+                iconTint = AzadiColors.ConnectedEmerald,
+                onClick = onShareApp,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -376,11 +447,35 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             QuickAccessCard(
-                title = "پشتیبانی آنلاین",
-                subtitle = "ارسال تیکت و راهنمایی",
+                title = strings.routeManualConfig,
+                subtitle = "VLESS · VMess · Trojan · SS",
+                icon = Icons.Rounded.Tune,
+                iconBg = AzadiColors.PastelPurple,
+                iconTint = AzadiColors.SoftPurple,
+                onClick = onOpenManualConfig,
+                modifier = Modifier.weight(1f)
+            )
+            QuickAccessCard(
+                title = strings.routeAetherChain,
+                subtitle = "MASQUE H3 · Windscribe/Proton",
+                icon = Icons.Rounded.AutoAwesome,
+                iconBg = AzadiColors.PastelBlue,
+                iconTint = AzadiColors.PrimaryBlue,
+                onClick = onOpenAetherChain,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            QuickAccessCard(
+                title = strings.drawerSupport,
+                subtitle = "ارسال تیکت و راهنمایی آنلاین",
                 icon = Icons.Rounded.SupportAgent,
-                iconBg = AzadiColors.PastelEmerald,
-                iconTint = AzadiColors.ConnectedEmerald,
+                iconBg = AzadiColors.PastelBlue,
+                iconTint = AzadiColors.PrimaryBlue,
                 onClick = onOpenSupport,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -393,6 +488,8 @@ fun HomeScreen(
 @Composable
 private fun ConnectOrbButton(
     isConnected: Boolean,
+    connectLabel: String,
+    disconnectLabel: String,
     onClick: () -> Unit
 ) {
     val infinite = rememberInfiniteTransition(label = "vpn_pulse")
@@ -470,13 +567,13 @@ private fun ConnectOrbButton(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = if (isConnected) "قطع اتصال" else "اتصال",
+                        contentDescription = if (isConnected) disconnectLabel else connectLabel,
                         tint = Color.White,
                         modifier = Modifier.size(44.dp)
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (isConnected) "قطع اتصال" else "اتصال",
+                        text = if (isConnected) disconnectLabel else connectLabel,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White
                     )
@@ -497,8 +594,8 @@ private fun TelemetryMiniTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f))
+        color = AzadiColors.GlassSurface.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, AzadiColors.GlassBorder)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),

@@ -84,3 +84,49 @@ test('REST API /api/v1/ returns only approved configs, supports filtering/pagina
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('TokenBucketRateLimiter enforces burst limits, returns X-RateLimit headers and 429, and refills over time', async () => {
+  const { TokenBucketRateLimiter } = await import('../src/rateLimiter.mjs');
+  let clock = 1_000_000;
+  const limiter = new TokenBucketRateLimiter({
+    windowMs: 10_000,
+    defaultCapacity: 3,
+    cleanupIntervalMs: 0,
+    nowFn: () => clock
+  });
+
+  assert.equal(limiter.consume('k1').allowed, true);
+  assert.equal(limiter.consume('k1').allowed, true);
+  assert.equal(limiter.consume('k1').allowed, true);
+  const blocked = limiter.consume('k1');
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+
+  // Advance clock by 4 seconds -> 4 * (3 / 10) = 1.2 tokens refilled
+  clock += 4_000;
+  assert.equal(limiter.consume('k1').allowed, true);
+  assert.equal(limiter.consume('k1').allowed, false);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'azadi-ratelimit-test-'));
+  const dbPath = path.join(tmpDir, 'rl.sqlite');
+  const { server } = createServer({ dbPath, rateLimitWindowMs: 60_000, rateLimitCapacity: 2 });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const r1 = await fetch(`${baseUrl}/api/v1/categories`);
+    assert.equal(r1.status, 200);
+    assert.equal(r1.headers.get('x-ratelimit-limit'), '2');
+    assert.equal(r1.headers.get('x-ratelimit-remaining'), '1');
+
+    const r2 = await fetch(`${baseUrl}/api/v1/categories`);
+    assert.equal(r2.status, 200);
+    assert.equal(r2.headers.get('x-ratelimit-remaining'), '0');
+
+    const r3 = await fetch(`${baseUrl}/api/v1/categories`);
+    assert.equal(r3.status, 429);
+    assert.ok(Number(r3.headers.get('retry-after')) >= 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

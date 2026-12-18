@@ -11,18 +11,22 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
-export function handleApiV1(req, res, url, db, rateLimiter) {
-  const clientIp = req.socket?.remoteAddress || 'unknown';
+export function handleApiV1(req, res, url, db, rateLimitMiddleware) {
   const requireKey = String(process.env.REQUIRE_API_KEY || 'false').toLowerCase() === 'true';
   const auth = authenticateApiClient(db, req, requireKey);
   if (!auth.ok) {
     return sendJson(res, auth.status, { error: auth.error });
   }
 
-  const maxLimit = auth.client?.rate_limit_per_min || Number(process.env.API_DEFAULT_RATE_LIMIT || 120);
-  const rate = rateLimiter.allow(`api:${clientIp}:${auth.client?.id || 'anon'}`, maxLimit);
-  if (!rate.allowed) {
-    return sendJson(res, 429, { error: 'rate_limit_exceeded' });
+  const envDefaultLimit = process.env.API_DEFAULT_RATE_LIMIT
+    ? Number(process.env.API_DEFAULT_RATE_LIMIT)
+    : undefined;
+  const maxLimit = auth.client?.rate_limit_per_min || envDefaultLimit;
+  const allowed = typeof rateLimitMiddleware === 'function'
+    ? rateLimitMiddleware(req, res, { clientId: auth.client?.id || 'anon', limitOverride: maxLimit })
+    : rateLimitMiddleware.allow(`api:${req.socket?.remoteAddress || 'unknown'}:${auth.client?.id || 'anon'}`, maxLimit).allowed;
+  if (!allowed) {
+    return;
   }
 
   const path = url.pathname;

@@ -264,12 +264,21 @@ class OnlineConfigsClient(private val context: Context) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val raw = obj.optString("raw_config", "").trim()
                 if (raw.isEmpty()) continue
+                val rawTitle = obj.optString("name", "")
+                    .replace(Regex("@[A-Za-z0-9_]+"), "")
+                    .replace(Regex("https?://\\S+"), "")
+                    .trim()
+                val brandedName = when {
+                    rawTitle.isBlank() -> ir.co.azadi.clinet.ConfigCatalog.displayName(raw)
+                    rawTitle.startsWith("Azadi", ignoreCase = true) -> rawTitle
+                    else -> "AzadiClinet • $rawTitle"
+                }
                 list.add(
                     OnlineConfigItem(
                         id = obj.optLong("id", 0L),
                         rawConfig = raw,
                         protocol = obj.optString("protocol", "").uppercase(),
-                        name = obj.optString("name", "").ifBlank { "سرور آنلاین" },
+                        name = brandedName,
                         country = obj.optString("country", "UNKNOWN").uppercase(),
                         host = obj.optString("host", ""),
                         port = obj.optInt("port", 0),

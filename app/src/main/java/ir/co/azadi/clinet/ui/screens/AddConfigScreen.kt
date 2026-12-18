@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BuildCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -39,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +49,7 @@ import ir.co.azadi.clinet.ui.AzadiUiState
 import ir.co.azadi.clinet.ui.AzadiViewModel
 import ir.co.azadi.clinet.ui.components.GlassCard
 import ir.co.azadi.clinet.ui.components.GlassPill
+import ir.co.azadi.clinet.ui.i18n.LocalAppStrings
 import ir.co.azadi.clinet.ui.theme.AzadiColors
 
 @Composable
@@ -58,13 +59,16 @@ fun AddConfigScreen(
     onConnectConfig: (String) -> Unit,
     onAddSubscription: (String) -> Unit,
     onRemoveSubscription: (String) -> Unit,
+    onOpenManualScreen: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val clipboard = LocalClipboardManager.current
     var configInput by remember(uiState.currentConfig) { mutableStateOf(uiState.currentConfig) }
     var configName by remember { mutableStateOf("") }
     var subInput by remember { mutableStateOf("") }
+    var showManualBuilder by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -74,6 +78,38 @@ fun AddConfigScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Manual Server Builder Card
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = AzadiColors.PastelPurple.copy(alpha = 0.45f),
+            borderColor = AzadiColors.SoftPurple.copy(alpha = 0.35f)
+        ) {
+            Text(
+                text = strings.manualBuilderTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = AzadiColors.TextPrimary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "صفحه اختصاصی ورود دستی پارامترهای VLESS، VMess، Trojan و Shadowsocks با اعتبارسنجی لحظه‌ای، cipherSuites و حالت غیررمزنگاری.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AzadiColors.TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onOpenManualScreen,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AzadiColors.SoftPurple),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_manual_server_builder_button")
+            ) {
+                Icon(Icons.Rounded.BuildCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("باز کردن صفحه ورود دستی تنظیمات")
+            }
+        }
+
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "افزودن و مدیریت کانفیگ",
@@ -95,8 +131,8 @@ fun AddConfigScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.72f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.52f)
+                    focusedContainerColor = AzadiColors.GlassSurfaceStrong,
+                    unfocusedContainerColor = AzadiColors.GlassSurface
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -111,8 +147,8 @@ fun AddConfigScreen(
                 maxLines = 6,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.72f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.52f)
+                    focusedContainerColor = AzadiColors.GlassSurfaceStrong,
+                    unfocusedContainerColor = AzadiColors.GlassSurface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,7 +181,7 @@ fun AddConfigScreen(
                 ) {
                     Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("ذخیره")
+                    Text(strings.saveBtn)
                 }
             }
 
@@ -183,7 +219,7 @@ fun AddConfigScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "علاوه بر ${ConfigCatalog.DEFAULT_SOURCES.size} منبع پیش‌فرض، می‌توانید تا ۲۰ لینک اشتراک HTTPS خود را اضافه کنید.",
+                text = "علاوه بر ${ConfigCatalog.DEFAULT_SOURCES.size} منبع پیش‌فرض (شامل WARP/Psiphon و مخازن بهینه)، می‌توانید تا ۲۰ لینک اشتراک HTTPS خود را اضافه کنید.",
                 style = MaterialTheme.typography.bodySmall,
                 color = AzadiColors.TextSecondary
             )
@@ -197,8 +233,8 @@ fun AddConfigScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.72f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.52f)
+                    focusedContainerColor = AzadiColors.GlassSurfaceStrong,
+                    unfocusedContainerColor = AzadiColors.GlassSurface
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -237,7 +273,7 @@ fun AddConfigScreen(
                     uiState.userSources.forEach { source ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color.White.copy(alpha = 0.68f),
+                            color = AzadiColors.GlassSurfaceStrong,
                             border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue)
                         ) {
                             Row(
@@ -268,5 +304,20 @@ fun AddConfigScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showManualBuilder) {
+        ManualServerBuilderDialog(
+            onDismiss = { showManualBuilder = false },
+            onBuiltLink = { link, remark, connectNow ->
+                configInput = link
+                configName = if (remark.isNotBlank()) "AzadiClinet • $remark" else ""
+                onSaveConfig(link, configName)
+                showManualBuilder = false
+                if (connectNow) {
+                    onConnectConfig(link)
+                }
+            }
+        )
     }
 }

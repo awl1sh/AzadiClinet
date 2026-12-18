@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onOpenNotificationSettings = { openNotificationSettings() },
                 onOpenExternalUrl = { url -> openExternal(url) },
+                onShareApp = { message -> shareAppInvite(message) },
                 onComposeReportEmail = { composeReport() },
                 onRecreateForLanguage = { recreate() }
             )
@@ -151,13 +152,31 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(intent) }
     }
 
+    private fun shareAppInvite(message: String) {
+        val textToSend = message.ifBlank {
+            "دانلود و استفاده از AzadiClinet:\n${AzadiViewModel.SHARE_APP_URL}"
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "AzadiClinet")
+            putExtra(Intent.EXTRA_TEXT, textToSend)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری AzadiClinet"))
+        }.onFailure {
+            Toast.makeText(this, "برنامه‌ای برای اشتراک‌گذاری یافت نشد", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun composeReport() {
         val versionName = viewModel.updateState.value.installedVersionName
         val versionCode = viewModel.updateState.value.installedVersionCode
+        val diag = viewModel.uiState.value.diagnosticsResult
         val diagnostics = buildString {
             append("لطفاً توضیحات مشکل را بنویسید:\n\n\n\n")
             append("--- اطلاعات دستگاه ---\n")
             append("نسخهٔ برنامه: ").append(versionName).append(" (").append(versionCode).append(")\n")
+            append("شناسه دستگاه: ").append(diag.appDeviceId).append("\n")
             append("دستگاه: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n")
             append("اندروید: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
             append("زبان: ").append(Locale.getDefault().toLanguageTag())

@@ -19,16 +19,29 @@ import ir.co.azadi.clinet.AzadiVpn
 import ir.co.azadi.clinet.Config
 import ir.co.azadi.clinet.ConfigCatalog
 import ir.co.azadi.clinet.MainActivity
+import ir.co.azadi.clinet.diagnostics.DeviceAndNetworkScanResult
+import ir.co.azadi.clinet.diagnostics.NetworkAndDeviceInspector
+import ir.co.azadi.clinet.firefox.FirefoxVpnClient
+import ir.co.azadi.clinet.firefox.LocalSocksProxyEngine
+import ir.co.azadi.clinet.firefox.MozillaVpnServer
+import ir.co.azadi.clinet.firefox.UpstreamTransportMode
+import ir.co.azadi.clinet.geo.IranGeoManager
+import ir.co.azadi.clinet.geo.IranGeoStatus
 import ir.co.azadi.clinet.online.OnlineCategoryFacet
 import ir.co.azadi.clinet.online.OnlineConfigItem
 import ir.co.azadi.clinet.online.OnlineConfigsClient
 import ir.co.azadi.clinet.online.OnlineSourceItem
 import ir.co.azadi.clinet.online.OnlineSyncStatus
+import ir.co.azadi.clinet.ui.screens.FirefoxVpnUiState
+import ir.co.azadi.clinet.ui.theme.AzadiThemePreset
 import ir.co.azadi.clinet.update.AppUpdateCoordinator
 import ir.co.azadi.clinet.update.UpdateUiState
+import ir.co.azadi.clinet.vpn.AetherConfig
 import ir.co.azadi.clinet.vpn.InstalledAppEntry
 import ir.co.azadi.clinet.vpn.VpnNetworkSettings
 import ir.co.azadi.clinet.vpn.VpnPreferencesRepository
+import java.net.InetSocketAddress
+import java.net.Socket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -103,7 +116,18 @@ data class AzadiUiState(
     val vpnSettings: VpnNetworkSettings = VpnNetworkSettings(),
     val installedApps: List<InstalledAppEntry> = emptyList(),
     val isLoadingApps: Boolean = false,
+    val sniPingResults: Map<String, String> = emptyMap(),
+    val isTestingMasqueSnis: Boolean = false,
+    val isRunningRobinHoodPing: Boolean = false,
     val onlineState: OnlineConfigsUiState = OnlineConfigsUiState(),
+    val iranGeoStatus: IranGeoStatus = IranGeoStatus(),
+    val isUpdatingIranGeo: Boolean = false,
+    val diagnosticsResult: DeviceAndNetworkScanResult = DeviceAndNetworkScanResult(),
+    val isScanningNetwork: Boolean = false,
+    val firefoxState: FirefoxVpnUiState = FirefoxVpnUiState(),
+    val themePreset: AzadiThemePreset = AzadiThemePreset.OCEAN_GLASS,
+    val termsAccepted: Boolean = false,
+    val showCinematicIntro: Boolean = true,
     val languageCode: String = "system",
     val donationMinutes: Int = 120,
     val showDonationDialog: Boolean = false,
@@ -120,13 +144,19 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         const val PRIVACY_URL = "https://hajirobot.ir/terms"
         const val SUPPORT_URL = "https://hajirobot.ir/ahmadiapps/ticket/"
         const val SUB_GENERATOR_URL = "https://r1s.ir/myconfigs"
+        const val SHARE_APP_URL = "https://hajirobot.ir/azadiclinet"
     }
 
     private val app = application
     private val settings = app.getSharedPreferences("azadi_settings", Context.MODE_PRIVATE)
+    private val onboardingPrefs = app.getSharedPreferences("azadi_onboarding", Context.MODE_PRIVATE)
+    private val firefoxPrefs = app.getSharedPreferences("azadi_firefox_vpn", Context.MODE_PRIVATE)
     private val mainPrefs = app.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
     private val vpnPrefsRepo = VpnPreferencesRepository(app)
     private val onlineClient = OnlineConfigsClient(app)
+    private val iranGeoManager = IranGeoManager(app)
+    private val networkInspector = NetworkAndDeviceInspector(app)
+    private val firefoxClient = FirefoxVpnClient(app)
 
     val updateCoordinator = AppUpdateCoordinator(app, viewModelScope)
     val updateState: StateFlow<UpdateUiState> = updateCoordinator.state
@@ -150,18 +180,31 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         refreshConfigs()
         refreshAdminContent()
         loadInitialOnlineCache()
+        autoRefreshIranDatIfNeeded()
         updateCoordinator.checkForUpdates(manual = false)
     }
 
     private fun loadInitialUiState(): AzadiUiState {
         val savedConfig = mainPrefs.getString("config", "").orEmpty()
         val lang = settings.getString("language", "system") ?: "system"
+        val themePreset = AzadiThemePreset.fromId(settings.getString("theme_id", AzadiThemePreset.OCEAN_GLASS.id))
+        val termsAccepted = onboardingPrefs.getBoolean("terms_accepted_v1", false)
         val donationMin = settings.getInt("donation_minutes", 120)
         val sources = ConfigCatalog.userSources(app).sorted()
         val vpnSettings = vpnPrefsRepo.load()
         val onlineUrl = onlineClient.getServerUrl()
         val onlineKey = onlineClient.getApiKey()
         val cached = onlineClient.loadCached()
+        val iranStatus = iranGeoManager.status()
+        val localDiag = networkInspector.collectLocalDeviceSnapshot()
+        val fxAccount = firefoxClient.loadSavedAccount()
+        val fxMode = UpstreamTransportMode.fromId(
+            firefoxPrefs.getString("transport_mode", UpstreamTransportMode.DIRECT_TLS_FRAGMENT.id)
+        )
+        val fxPort = firefoxPrefs.getInt("local_port", 10808)
+        val fxFragment = firefoxPrefs.getInt("fragment_size", 40)
+        val fxDoh = firefoxPrefs.getString("doh_url", vpnSettings.dohUrl).orEmpty().ifBlank { vpnSettings.dohUrl }
+
         return AzadiUiState(
             isConnected = AzadiVpn.running,
             currentConfig = savedConfig,
@@ -182,6 +225,23 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 removedCount = onlineClient.getRemovedIds().size,
                 statusMessage = if (cached != null) "نمایش ${cached.items.size} کانفیگ از حافظه آفلاین" else ""
             ),
+            iranGeoStatus = iranStatus,
+            diagnosticsResult = localDiag,
+            firefoxState = FirefoxVpnUiState(
+                account = fxAccount,
+                transportMode = fxMode,
+                localPort = fxPort,
+                dohUrl = fxDoh,
+                fragmentSize = fxFragment,
+                upstreamSocksHost = firefoxPrefs.getString("upstream_host", "").orEmpty(),
+                upstreamSocksPort = firefoxPrefs.getInt("upstream_port", 1080),
+                upstreamSocksUser = firefoxPrefs.getString("upstream_user", "").orEmpty(),
+                upstreamSocksPass = firefoxPrefs.getString("upstream_pass", "").orEmpty(),
+                proxyStats = LocalSocksProxyEngine.snapshot()
+            ),
+            themePreset = themePreset,
+            termsAccepted = termsAccepted,
+            showCinematicIntro = true,
             languageCode = lang,
             donationMinutes = donationMin
         )
@@ -194,13 +254,30 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun autoRefreshIranDatIfNeeded() {
+        val vpn = _uiState.value.vpnSettings
+        val status = iranGeoManager.status()
+        val staleMs = System.currentTimeMillis() - status.lastUpdatedMillis
+        if ((vpn.iranRoutingEnabled && !status.installed) ||
+            (status.installed && status.autoUpdateEnabled && staleMs > 24 * 60 * 60 * 1000L)
+        ) {
+            updateIranDat(force = false, silent = true)
+        }
+    }
+
     private fun resolveDisplayName(raw: String): String {
         val trimmed = raw.trim()
         return when {
             trimmed.isEmpty() -> "کانفیگی انتخاب نشده است"
-            trimmed.equals("tor", ignoreCase = true) -> "شبکه Tor (داخلی)"
-            trimmed.equals("aether", ignoreCase = true) -> "موتور Aether MASQUE"
-            else -> runCatching { ConfigCatalog.displayName(trimmed) }.getOrDefault("سرور انتخاب‌شده")
+            trimmed.equals("tor", ignoreCase = true) -> "AzadiVPN • شبکه Tor (داخلی)"
+            trimmed.equals("aether", ignoreCase = true) -> "AzadiVPN • Aether v2.5.2 (MASQUE HTTP/3)"
+            trimmed.equals("psiphon", ignoreCase = true) -> "AzadiVPN • زنجیر Psiphon / Aether"
+            Config.isChainConfig(trimmed) -> runCatching {
+                val hops = Config.parseChainHops(trimmed)
+                val label = ConfigCatalog.displayName(trimmed)
+                "$label (${hops.size} گره)"
+            }.getOrDefault("AzadiVPN • اتصال زنجیره‌ای")
+            else -> runCatching { ConfigCatalog.displayName(trimmed) }.getOrDefault("AzadiVPN • سرور انتخاب‌شده")
         }
     }
 
@@ -209,7 +286,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         return when {
             trimmed.isEmpty() -> ""
             trimmed.equals("tor", ignoreCase = true) -> "127.0.0.1:9050"
-            trimmed.equals("aether", ignoreCase = true) -> "127.0.0.1:1819"
+            trimmed.equals("aether", ignoreCase = true) || trimmed.equals("psiphon", ignoreCase = true) -> "127.0.0.1:1819"
             else -> Config.endpointLabel(trimmed)
         }
     }
@@ -253,6 +330,8 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
 
                 val sessionRx = if (running) (rawRx - sessionBaseRx).coerceAtLeast(0L) else 0L
                 val sessionTx = if (running) (rawTx - sessionBaseTx).coerceAtLeast(0L) else 0L
+                val proxySnap = LocalSocksProxyEngine.snapshot()
+                val liveSnapshot = networkInspector.collectLocalDeviceSnapshot()
 
                 _uiState.update { state ->
                     val updatedHistory = if (running) {
@@ -269,7 +348,16 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                         sessionTxBytes = sessionTx,
                         totalUidRxBytes = rawRx,
                         totalUidTxBytes = rawTx,
-                        speedHistory = updatedHistory
+                        speedHistory = updatedHistory,
+                        diagnosticsResult = state.diagnosticsResult.copy(
+                            vpnActive = liveSnapshot.vpnActive,
+                            connectionType = liveSnapshot.connectionType,
+                            systemDnsServers = liveSnapshot.systemDnsServers,
+                            localIp = liveSnapshot.localIp,
+                            linkDownstreamKbps = liveSnapshot.linkDownstreamKbps,
+                            linkUpstreamKbps = liveSnapshot.linkUpstreamKbps
+                        ),
+                        firefoxState = state.firefoxState.copy(proxyStats = proxySnap)
                     )
                 }
 
@@ -282,6 +370,23 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 delay(1000L)
             }
         }
+    }
+
+    // --- Intro, Terms & Theme ---
+
+    fun dismissCinematicIntro() {
+        _uiState.update { it.copy(showCinematicIntro = false) }
+    }
+
+    fun acceptTermsFirstLaunch() {
+        onboardingPrefs.edit().putBoolean("terms_accepted_v1", true).apply()
+        _uiState.update { it.copy(termsAccepted = true) }
+    }
+
+    fun setThemePreset(preset: AzadiThemePreset) {
+        settings.edit().putString("theme_id", preset.id).apply()
+        _uiState.update { it.copy(themePreset = preset) }
+        showSnackbar("پوسته برنامه تغییر یافت")
     }
 
     fun consumeAutoConnectOnLaunch(): Boolean {
@@ -302,21 +407,37 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun buildConfigOptions(): Config.BuildOptions {
+        val vpn = _uiState.value.vpnSettings
+        return Config.BuildOptions().apply {
+            primaryDns = vpn.primaryDns
+            secondaryDns = vpn.secondaryDns
+            bypassDomains = vpn.bypassDomains
+            proxyDomains = vpn.proxyDomains
+            blockIpv6 = vpn.blockIpv6Leaks
+            iranRoutingEnabled = vpn.iranRoutingEnabled
+            iranDatAvailable = iranGeoManager.status().installed
+            defaultFingerprint = vpn.defaultTlsFingerprint
+            cipherSuites = vpn.cipherSuites
+            allowUnencryptedPublic = vpn.allowUnencryptedPublicLinks
+            echEnabled = vpn.aether.echEnabled
+            aetherCarrierOutput = vpn.aether.carrierOutput
+            carrierExitHost = vpn.aether.carrierExitHost
+            carrierExitPort = vpn.aether.carrierExitPort
+            carrierExitUser = vpn.aether.carrierExitUsername
+            carrierExitPass = vpn.aether.carrierExitPassword
+            universalTorChain = vpn.universalTorPsiphonChain || vpn.aether.psiphonChaining
+        }
+    }
+
     fun validateAndPrepareConfig(rawConfig: String): Result<String> {
         val selected = rawConfig.trim()
         if (selected.isEmpty()) {
             return Result.failure(IllegalArgumentException("ابتدا یک کانفیگ وارد یا انتخاب کنید"))
         }
-        val vpn = _uiState.value.vpnSettings
+        val opts = buildConfigOptions()
         return runCatching {
-            Config.buildWithOptions(
-                selected,
-                vpn.primaryDns,
-                vpn.secondaryDns,
-                vpn.bypassDomains,
-                vpn.proxyDomains,
-                vpn.blockIpv6Leaks
-            )
+            Config.buildWithAdvancedOptions(selected, opts)
             selectConfig(selected)
             selected
         }
@@ -341,8 +462,8 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-                val testBatch = candidateEntries.take(24)
-                val semaphore = Semaphore(6)
+                val testBatch = candidateEntries.take(25)
+                val semaphore = Semaphore(5) // RobinHood 5-at-a-time concurrency
                 val pingUpdates = mutableMapOf<String, String>()
                 val measured: List<Pair<ConfigCatalog.Entry, Long>> = withContext(Dispatchers.IO) {
                     coroutineScope {
@@ -370,19 +491,12 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                val vpn = _uiState.value.vpnSettings
+                val opts = buildConfigOptions()
                 val best = measured
                     .sortedBy { it.second }
                     .firstOrNull { (entry, _) ->
                         runCatching {
-                            Config.buildWithOptions(
-                                entry.config,
-                                vpn.primaryDns,
-                                vpn.secondaryDns,
-                                vpn.bypassDomains,
-                                vpn.proxyDomains,
-                                vpn.blockIpv6Leaks
-                            )
+                            Config.buildWithAdvancedOptions(entry.config, opts)
                             true
                         }.getOrDefault(false)
                     }
@@ -519,7 +633,45 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- VPN Advanced Network Rules ---
+    // --- Iran Geo-Routing (iran.dat) & Advanced VPN Rules ---
+
+    fun setIranRoutingEnabled(enabled: Boolean) {
+        val next = vpnPrefsRepo.setIranRoutingEnabled(enabled)
+        _uiState.update { it.copy(vpnSettings = next) }
+        if (enabled && !iranGeoManager.status().installed) {
+            showSnackbar("مسیریابی ایران فعال شد؛ در حال دریافت iran.dat از CDN…")
+            updateIranDat(force = false, silent = false)
+        } else {
+            showSnackbar(if (enabled) "مسیریابی هوشمند ایران فعال شد" else "مسیریابی ایران غیرفعال شد")
+        }
+    }
+
+    fun setIranGeoAutoUpdate(enabled: Boolean) {
+        val updated = iranGeoManager.setAutoUpdateEnabled(enabled)
+        _uiState.update { it.copy(iranGeoStatus = updated) }
+    }
+
+    fun updateIranDat(force: Boolean = true, silent: Boolean = false) {
+        if (_uiState.value.isUpdatingIranGeo) return
+        _uiState.update { it.copy(isUpdatingIranGeo = true) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { iranGeoManager.updateIranDat(force) }
+            result.onSuccess { (status, updatedNow) ->
+                _uiState.update { it.copy(isUpdatingIranGeo = false, iranGeoStatus = status) }
+                if (!silent) {
+                    showSnackbar(
+                        if (updatedNow) "دیتابیس iran.dat با تأیید SHA-256 به‌روزرسانی شد"
+                        else "فایل iran.dat شما هم‌اکنون کاملاً به‌روز است"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isUpdatingIranGeo = false, iranGeoStatus = iranGeoManager.status()) }
+                if (!silent) {
+                    showSnackbar("خطا در دریافت iran.dat: ${err.message}")
+                }
+            }
+        }
+    }
 
     fun setAutoConnectOnLaunch(enabled: Boolean) {
         val next = vpnPrefsRepo.setAutoConnectOnLaunch(enabled)
@@ -555,6 +707,23 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    fun saveDohUrl(url: String) {
+        vpnPrefsRepo.setDohUrl(url)
+            .onSuccess { updated ->
+                firefoxPrefs.edit().putString("doh_url", updated.dohUrl).apply()
+                _uiState.update {
+                    it.copy(
+                        vpnSettings = updated,
+                        firefoxState = it.firefoxState.copy(dohUrl = updated.dohUrl)
+                    )
+                }
+                showSnackbar("نشانی DNS رمزگذاری‌شده (DoH) ذخیره شد")
+            }
+            .onFailure { err ->
+                showSnackbar(err.message ?: "نشانی DoH معتبر نیست")
+            }
+    }
+
     fun saveDomainRules(bypassRaw: String, proxyRaw: String) {
         val next = vpnPrefsRepo.setDomainRules(bypassRaw, proxyRaw)
         _uiState.update { it.copy(vpnSettings = next) }
@@ -575,6 +744,417 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { vpnPrefsRepo.loadInstalledLaunchableApps() }.getOrDefault(emptyList())
             }
             _uiState.update { it.copy(installedApps = apps, isLoadingApps = false) }
+        }
+    }
+
+    // --- Aether v2.5.2 (MASQUE HTTP/3), CipherSuites, Chain & RobinHood 5x Ping ---
+
+    fun saveTlsSecurityOptions(fingerprint: String, cipherSuites: String, allowUnencryptedPublic: Boolean) {
+        val next = vpnPrefsRepo.setTlsSecurityOptions(fingerprint, cipherSuites, allowUnencryptedPublic)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar("تنظیمات فینگرپرینت و cipherSuites ذخیره شد")
+    }
+
+    fun setUniversalTorPsiphonChain(enabled: Boolean) {
+        val next = vpnPrefsRepo.setUniversalTorPsiphonChain(enabled)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar(if (enabled) "زنجیر سراسری Tor / Psiphon فعال شد" else "زنجیر سراسری غیرفعال شد")
+    }
+
+    fun setTvModeEnabled(enabled: Boolean) {
+        val next = vpnPrefsRepo.setTvModeEnabled(enabled)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar(if (enabled) "حالت نمایش تلویزیون (Android TV) فعال شد" else "حالت عادی موبایل فعال شد")
+    }
+
+    fun saveAetherConfig(config: AetherConfig) {
+        val next = vpnPrefsRepo.saveAetherConfig(config)
+        _uiState.update { it.copy(vpnSettings = next) }
+        showSnackbar("تنظیمات Aether v2.5.2 و پروفایل‌های WARP ذخیره شد (SNI: ${next.aether.sni})")
+    }
+
+    fun testMasqueSnisForMci() {
+        if (_uiState.value.isTestingMasqueSnis) return
+        val currentSni = _uiState.value.vpnSettings.aether.sni
+        val targets = (listOf(currentSni) + AetherConfig.MCI_MASQUE_SNIS)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        _uiState.update {
+            it.copy(
+                isTestingMasqueSnis = true,
+                sniPingResults = targets.associateWith { "در حال تست…" }
+            )
+        }
+        viewModelScope.launch {
+            for (sni in targets) {
+                val label = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val started = System.nanoTime()
+                        Socket().use { sock ->
+                            sock.connect(InetSocketAddress(sni, 443), 3000)
+                        }
+                        val ms = (System.nanoTime() - started) / 1_000_000
+                        "$ms ms ✓"
+                    }.getOrDefault("ناموفق")
+                }
+                _uiState.update { state ->
+                    state.copy(sniPingResults = state.sniPingResults + (sni to label))
+                }
+            }
+            _uiState.update { it.copy(isTestingMasqueSnis = false) }
+            showSnackbar("تست SNIهای MASQUE برای همراه اول کامل شد")
+        }
+    }
+
+    fun saveAndConnectChain(
+        hops: List<String>,
+        chainName: String,
+        connectNow: Boolean,
+        onReadyToConnect: (String) -> Unit
+    ) {
+        if (hops.size < 2) {
+            showSnackbar("برای ساخت زنجیر (Chain) حداقل ۲ مسیر انتخاب کنید")
+            return
+        }
+        val cleanName = chainName.trim().ifBlank { "AzadiVPN • Chain (${hops.size})" }
+        val encoded = Config.encodeChainUri(hops, cleanName)
+        val validation = validateAndPrepareConfig(encoded)
+        validation.onFailure { err ->
+            showSnackbar("خطا در زنجیر: ${err.message}")
+        }.onSuccess { link ->
+            val updated = vpnPrefsRepo.saveActiveChainHops(hops)
+            _uiState.update { it.copy(vpnSettings = updated) }
+            saveUserConfig(link, cleanName)
+            if (connectNow) {
+                onReadyToConnect(link)
+            }
+        }
+    }
+
+    fun runRobinHoodAutoPing(autoConnectFastest: Boolean = false, onReadyToConnect: (String) -> Unit = {}) {
+        if (_uiState.value.isRunningRobinHoodPing) return
+        val list = _uiState.value.entries.take(35)
+        if (list.isEmpty()) {
+            showSnackbar("ابتدا لیست سرورها را دریافت کنید")
+            return
+        }
+        _uiState.update { it.copy(isRunningRobinHoodPing = true) }
+        viewModelScope.launch {
+            val allMeasured = mutableListOf<Pair<ConfigCatalog.Entry, Long>>()
+            try {
+                // RobinHood: Auto 5-at-a-time real ping batches
+                for (batch in list.chunked(5)) {
+                    val batchMap = mutableMapOf<String, String>()
+                    val measured = withContext(Dispatchers.IO) {
+                        coroutineScope {
+                            batch.map { entry ->
+                                async {
+                                    val ms = runCatching { ConfigCatalog.pingMillis(entry.config) }.getOrNull()
+                                    if (ms != null) {
+                                        synchronized(batchMap) { batchMap[entry.config] = "$ms ms" }
+                                        entry to ms
+                                    } else {
+                                        synchronized(batchMap) { batchMap[entry.config] = "قطع" }
+                                        null
+                                    }
+                                }
+                            }.awaitAll().filterNotNull()
+                        }
+                    }
+                    allMeasured.addAll(measured)
+                    _uiState.update { state ->
+                        state.copy(pingResults = state.pingResults + batchMap)
+                    }
+                }
+                val fastest = allMeasured.minByOrNull { it.second }
+                if (fastest != null) {
+                    val (entry, ms) = fastest
+                    selectConfig(entry.config)
+                    showSnackbar("RobinHood 5x: سریع‌ترین سرور ${entry.name} ($ms ms)")
+                    if (autoConnectFastest) {
+                        onReadyToConnect(entry.config)
+                    }
+                } else {
+                    showSnackbar("در تست ۵تایی سروری پاسخ نداد")
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningRobinHoodPing = false) }
+            }
+        }
+    }
+
+    // --- Live IP, DNS & Device Diagnostics ---
+
+    fun runLiveDiagnosticsScan() {
+        if (_uiState.value.isScanningNetwork) return
+        _uiState.update { it.copy(isScanningNetwork = true) }
+        viewModelScope.launch {
+            val doh = _uiState.value.vpnSettings.dohUrl
+            val scanned = withContext(Dispatchers.IO) {
+                networkInspector.performFullLiveScan(doh)
+            }
+            _uiState.update {
+                it.copy(
+                    isScanningNetwork = false,
+                    diagnosticsResult = scanned
+                )
+            }
+        }
+    }
+
+    // --- Mozilla Firefox VPN (Arman Core) & Local Proxy ---
+
+    fun createFirefoxOAuthUrl(): String = firefoxClient.createPkceAuthorizeUrl()
+
+    fun submitFirefoxTokenOrRedirect(input: String) {
+        if (_uiState.value.firefoxState.isAuthenticating) return
+        _uiState.update {
+            it.copy(firefoxState = it.firefoxState.copy(isAuthenticating = true, statusMessage = "در حال دریافت توکن از Guardian موزیلا…"))
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { firefoxClient.activateWithTokenOrRedirect(input) }
+            res.onSuccess { account ->
+                _uiState.update {
+                    it.copy(
+                        firefoxState = it.firefoxState.copy(
+                            account = account,
+                            isAuthenticating = false,
+                            statusMessage = "حساب فایرفاکس و توکن ProxyPass فعال شد"
+                        )
+                    )
+                }
+                showSnackbar("احراز هویت Firefox ProxyPass با موفقیت انجام شد")
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        firefoxState = it.firefoxState.copy(
+                            isAuthenticating = false,
+                            statusMessage = "خطا: ${err.message}"
+                        )
+                    )
+                }
+                showSnackbar("احراز هویت ناموفق بود: ${err.message}")
+            }
+        }
+    }
+
+    fun clearFirefoxAccount() {
+        firefoxClient.clearAccount()
+        _uiState.update {
+            it.copy(
+                firefoxState = it.firefoxState.copy(
+                    account = firefoxClient.loadSavedAccount(),
+                    statusMessage = "اطلاعات حساب فایرفاکس پاک شد"
+                )
+            )
+        }
+        showSnackbar("حساب فایرفاکس خارج شد")
+    }
+
+    fun fetchMozillaServers() {
+        if (_uiState.value.firefoxState.isFetchingServers) return
+        _uiState.update {
+            it.copy(firefoxState = it.firefoxState.copy(isFetchingServers = true, statusMessage = "در حال دریافت سرورهای رسمی موزیلا…"))
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { firefoxClient.fetchMozillaServerList() }
+            res.onSuccess { list ->
+                _uiState.update { state ->
+                    val currentSel = state.firefoxState.selectedServer ?: list.firstOrNull()
+                    state.copy(
+                        firefoxState = state.firefoxState.copy(
+                            servers = list,
+                            selectedServer = currentSel,
+                            isFetchingServers = false,
+                            statusMessage = "${list.size} سرور رسمی موزیلا دریافت شد"
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        firefoxState = it.firefoxState.copy(
+                            isFetchingServers = false,
+                            statusMessage = "خطا در دریافت سرورهای موزیلا: ${err.message}"
+                        )
+                    )
+                }
+                showSnackbar("دریافت سرورهای موزیلا ناموفق بود: ${err.message}")
+            }
+        }
+    }
+
+    fun selectMozillaCountry(code: String) {
+        _uiState.update {
+            it.copy(firefoxState = it.firefoxState.copy(selectedCountryCode = code))
+        }
+    }
+
+    fun selectMozillaServer(server: MozillaVpnServer) {
+        _uiState.update {
+            it.copy(firefoxState = it.firefoxState.copy(selectedServer = server))
+        }
+        showSnackbar("سرور موزیلا انتخاب شد: ${server.countryName} (${server.cityName})")
+    }
+
+    fun pingAndPickBestMozillaServer() {
+        val currentFx = _uiState.value.firefoxState
+        if (currentFx.isPingingServers || currentFx.servers.isEmpty()) return
+        val candidates = if (currentFx.selectedCountryCode.isBlank()) {
+            currentFx.servers
+        } else {
+            currentFx.servers.filter { it.countryCode.equals(currentFx.selectedCountryCode, ignoreCase = true) }
+        }.take(24)
+
+        _uiState.update {
+            it.copy(firefoxState = it.firefoxState.copy(isPingingServers = true, statusMessage = "در حال پینگ سرورهای موزیلا…"))
+        }
+        viewModelScope.launch {
+            val semaphore = Semaphore(6)
+            val measured = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    candidates.map { srv ->
+                        async {
+                            semaphore.withPermit {
+                                srv.copy(pingMs = firefoxClient.pingServerMillis(srv))
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+            val mapByHostPort = measured.associateBy { "${it.hostname}:${it.port}" }
+            val updatedAll = _uiState.value.firefoxState.servers.map { srv ->
+                mapByHostPort["${srv.hostname}:${srv.port}"] ?: srv
+            }
+            val best = measured.filter { it.pingMs != null }.minByOrNull { it.pingMs ?: Long.MAX_VALUE }
+            _uiState.update { state ->
+                state.copy(
+                    firefoxState = state.firefoxState.copy(
+                        servers = updatedAll,
+                        selectedServer = best ?: state.firefoxState.selectedServer,
+                        isPingingServers = false,
+                        statusMessage = if (best != null) {
+                            "سریع‌ترین سرور موزیلا: ${best.countryName} · ${best.cityName} (${best.pingMs} ms)"
+                        } else {
+                            "هیچ سروری در تست پینگ پاسخ نداد"
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    fun updateFirefoxProxyConfig(
+        mode: UpstreamTransportMode,
+        port: Int,
+        dohUrl: String,
+        fragmentSize: Int,
+        upstreamHost: String,
+        upstreamPort: Int,
+        upstreamUser: String,
+        upstreamPass: String
+    ) {
+        val safePort = port.coerceIn(1024, 65535)
+        val safeFrag = fragmentSize.coerceIn(8, 256)
+        val safeDoh = dohUrl.trim().takeIf { it.startsWith("https://") } ?: _uiState.value.vpnSettings.dohUrl
+        val safeUpPort = upstreamPort.coerceIn(1, 65535)
+
+        firefoxPrefs.edit()
+            .putString("transport_mode", mode.id)
+            .putInt("local_port", safePort)
+            .putString("doh_url", safeDoh)
+            .putInt("fragment_size", safeFrag)
+            .putString("upstream_host", upstreamHost.trim())
+            .putInt("upstream_port", safeUpPort)
+            .putString("upstream_user", upstreamUser.trim())
+            .putString("upstream_pass", upstreamPass)
+            .apply()
+
+        _uiState.update {
+            it.copy(
+                firefoxState = it.firefoxState.copy(
+                    transportMode = mode,
+                    localPort = safePort,
+                    dohUrl = safeDoh,
+                    fragmentSize = safeFrag,
+                    upstreamSocksHost = upstreamHost.trim(),
+                    upstreamSocksPort = safeUpPort,
+                    upstreamSocksUser = upstreamUser.trim(),
+                    upstreamSocksPass = upstreamPass
+                )
+            )
+        }
+    }
+
+    fun startLocalProxy(onStarted: (() -> Unit)? = null) {
+        val fx = _uiState.value.firefoxState
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalSocksProxyEngine.start(
+                        port = fx.localPort,
+                        mode = fx.transportMode,
+                        mozillaServer = fx.selectedServer,
+                        proxyPassJwt = fx.account.proxyPassToken,
+                        upstreamHost = fx.upstreamSocksHost,
+                        upstreamPort = fx.upstreamSocksPort,
+                        upstreamUser = fx.upstreamSocksUser,
+                        upstreamPass = fx.upstreamSocksPass,
+                        dohEndpoint = fx.dohUrl,
+                        fragmentChunkSize = fx.fragmentSize
+                    )
+                }
+            }
+            res.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        firefoxState = it.firefoxState.copy(
+                            proxyStats = LocalSocksProxyEngine.snapshot(),
+                            statusMessage = "پروکسی محلی روی 127.0.0.1:${fx.localPort} فعال شد"
+                        )
+                    )
+                }
+                showSnackbar("پروکسی محلی روی پورت ${fx.localPort} فعال شد")
+                onStarted?.invoke()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        firefoxState = it.firefoxState.copy(
+                            proxyStats = LocalSocksProxyEngine.snapshot(),
+                            statusMessage = "خطا در راه‌اندازی پروکسی: ${err.message}"
+                        )
+                    )
+                }
+                showSnackbar(err.message ?: "راه‌اندازی پروکسی محلی ناموفق بود")
+            }
+        }
+    }
+
+    fun stopLocalProxy() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { LocalSocksProxyEngine.stop() }
+            _uiState.update {
+                it.copy(
+                    firefoxState = it.firefoxState.copy(
+                        proxyStats = LocalSocksProxyEngine.snapshot(),
+                        statusMessage = "پروکسی محلی متوقف شد"
+                    )
+                )
+            }
+            showSnackbar("پروکسی محلی متوقف شد")
+        }
+    }
+
+    fun connectVpnThroughLocalProxy(onReadyToConnect: (String) -> Unit) {
+        val port = _uiState.value.firefoxState.localPort
+        val localLink = "socks5://127.0.0.1:$port#AzadiVPN • Firefox Local Proxy"
+        if (LocalSocksProxyEngine.snapshot().running) {
+            onReadyToConnect(localLink)
+        } else {
+            startLocalProxy(onStarted = {
+                onReadyToConnect(localLink)
+            })
         }
     }
 
@@ -725,7 +1305,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         showSnackbar("کانفیگ‌های مخفی‌شده بازگردانی شدند")
     }
 
-    // --- Admin Panel Content & Notifications ---
+    // --- Admin Panel Content & Notifications (Internal background push/popup only; no menu item) ---
 
     fun refreshAdminContent() {
         if (isFetchingAdmin) return

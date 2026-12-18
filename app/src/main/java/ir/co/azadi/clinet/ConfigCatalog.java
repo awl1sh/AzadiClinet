@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -24,10 +25,15 @@ import java.util.concurrent.Future;
 
 public final class ConfigCatalog {
   public static final String[] DEFAULT_SOURCES = {
-      "https://raw.githubusercontent.com/patterniha/Free-Configs/refs/heads/main/configs.txt#%D9%BE%D8%AA%D8%B1%D9%86%DB%8C%D9%87%D8%A7",
-      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/aether#%D8%A7%D8%AA%D8%B1",
-      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/mahsa#%D9%85%D9%87%D8%B3%D8%A7",
-      "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt",
+      // Built-in core & operator subscriptions (Serverless, MITM-DomainFronting, RobinHood, MASQUE-WARP, Clash-HP)
+      "https://raw.githubusercontent.com/patterniha/Serverless-for-Iran/refs/heads/main/Subscription/Serverless-for-Iran.json#AzadiVPN-Serverless",
+      "https://raw.githubusercontent.com/patterniha/MITM-DomainFronting/refs/heads/main/Subscription/MITM-DomainFronting.json#AzadiVPN-MITM-DomainFronting",
+      "https://raw.githubusercontent.com/patterniha/Free-Configs/refs/heads/main/configs.txt#AzadiVPN-RobinHood",
+      "https://raw.githubusercontent.com/hamedp-71/Masque-Warp/refs/heads/main/hp.txt#AzadiVPN-MASQUE-WARP",
+      "https://raw.githubusercontent.com/hamedp-71/Clash-hp/refs/heads/main/hp.txt#AzadiVPN-Clash-HP",
+      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/aether#AzadiVPN-Aether",
+      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/mahsa#AzadiVPN-Freedom",
+      "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt#AzadiVPN-MCI",
       "https://gist.githubusercontent.com/iampedii/625e3c091ee8110d87818764688e3d38/raw/whitevpn-private",
       "https://raw.githubusercontent.com/ThomasJasperthecat/sub/main/sublist1.txt",
       "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_VLESS_RUS_mobile.txt",
@@ -37,8 +43,10 @@ public final class ConfigCatalog {
       "https://raw.githubusercontent.com/masir-sefid/Sub/main/@Masir_Sefid.txt",
       "https://sub.iampedi5.live/sub/base64.txt",
       "https://sub.whitedns.one/sub/mihomo.yaml",
-      "https://raw.githubusercontent.com/masir-sefid/Sub/main/Telegram-Channel-@Masir_Sefid.txt"
+      "https://raw.githubusercontent.com/masir-sefid/Sub/main/Telegram-Channel-@Masir_Sefid.txt",
+      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/warp#AzadiVPN-WARP-Psiphon"
   };
+
   private static final String PREFS = "azadi_catalog";
   public static volatile int unavailableSources;
 
@@ -84,13 +92,17 @@ public final class ConfigCatalog {
           failures++;
           continue;
         }
+        String sourceTag = extractSourceTag(res.source);
         for (String value : parseFeed(res.body)) {
           try {
             Config.build(value);
             String name = displayName(value);
+            if (!sourceTag.isEmpty() && !name.contains(sourceTag)) {
+              name = name + " (" + sourceTag + ")";
+            }
             entries.putIfAbsent(value, new Entry(name, value, res.source));
           } catch (Exception ignored) {
-            // Feeds often include unsupported protocols; keep valid entries and skip the rest.
+            // Skip unsupported line formats while keeping valid entries.
           }
         }
       }
@@ -101,6 +113,23 @@ public final class ConfigCatalog {
     unavailableSources = failures;
     if (entries.isEmpty() && lastError != null) throw lastError;
     return new ArrayList<>(entries.values());
+  }
+
+  private static String extractSourceTag(String sourceUrl) {
+    if (sourceUrl == null) return "";
+    int hash = sourceUrl.indexOf('#');
+    if (hash >= 0 && hash + 1 < sourceUrl.length()) {
+      String tag = Uri.decode(sourceUrl.substring(hash + 1)).trim();
+      tag = sanitizeBrandTerms(tag);
+      if (tag.startsWith("AzadiVPN-")) return tag.substring("AzadiVPN-".length());
+      return tag;
+    }
+    if (sourceUrl.contains("Masque-Warp")) return "MASQUE-WARP";
+    if (sourceUrl.contains("Clash-hp")) return "Clash-HP";
+    if (sourceUrl.contains("Serverless")) return "Serverless";
+    if (sourceUrl.contains("MITM")) return "MITM-DF";
+    if (sourceUrl.contains("Free-Configs")) return "RobinHood";
+    return "";
   }
 
   private static final class SourceResult {
@@ -142,9 +171,10 @@ public final class ConfigCatalog {
     for (int i = 0; i < saved.length(); i++) {
       if (config.equals(saved.getJSONObject(i).optString("config"))) return;
     }
-    saved.put(new JSONObject().put("name", name.trim().isEmpty() ? displayName(config) : name.trim())
-        .put("config", config));
-    preferences(context).edit().putString("user_configs", saved.toString()).apply();
+    String rawName = name == null ? "" : sanitizeBrandTerms(name.trim());
+    String finalName = rawName.isEmpty() ? displayName(config) : rawName;
+    saved.put(new JSONObject().put("name", finalName).put("config", config));
+    preferences(context).edit().putString("user_configs", saved.toString()).commit();
   }
 
   public static void removeConfig(Context context, String config) throws Exception {
@@ -154,7 +184,7 @@ public final class ConfigCatalog {
       JSONObject item = saved.getJSONObject(i);
       if (!config.equals(item.optString("config"))) next.put(item);
     }
-    preferences(context).edit().putString("user_configs", next.toString()).apply();
+    preferences(context).edit().putString("user_configs", next.toString()).commit();
   }
 
   public static List<Entry> loadSavedConfigs(Context context) throws Exception {
@@ -162,7 +192,7 @@ public final class ConfigCatalog {
     JSONArray saved = new JSONArray(preferences(context).getString("user_configs", "[]"));
     for (int i = 0; i < saved.length(); i++) {
       JSONObject item = saved.getJSONObject(i);
-      result.add(new Entry(item.optString("name", "کانفیگ کاربر"), item.getString("config"), "کاربر"));
+      result.add(new Entry(sanitizeBrandTerms(item.optString("name", "AzadiVPN • سرور کاربر")), item.getString("config"), "کاربر"));
     }
     return result;
   }
@@ -172,7 +202,7 @@ public final class ConfigCatalog {
     connection.setConnectTimeout(8000);
     connection.setReadTimeout(10000);
     connection.setInstanceFollowRedirects(true);
-    connection.setRequestProperty("User-Agent", "AzadiClient/0.1.6 Android");
+    connection.setRequestProperty("User-Agent", "AzadiVPN/0.1.6 Android");
     try {
       int status = connection.getResponseCode();
       if (status < 200 || status >= 300) throw new java.io.IOException("HTTP " + status);
@@ -208,22 +238,72 @@ public final class ConfigCatalog {
       }
     }
     List<String> configs = new ArrayList<>();
-    try {
-      JSONObject json = new JSONObject(body);
-      JSONArray outbounds = json.optJSONArray("outbounds");
-      if (outbounds != null && outbounds.length() > 0) configs.add(body);
-      return configs;
-    } catch (Exception ignored) {
-      // Plain-text subscriptions are line-oriented.
+    if (body.startsWith("{")) {
+      try {
+        JSONObject json = new JSONObject(body);
+        JSONArray outbounds = json.optJSONArray("outbounds");
+        if (outbounds != null && outbounds.length() > 0) configs.add(body);
+        return configs;
+      } catch (Exception ignored) {
+        // Fall through to line-oriented parser
+      }
     }
+    if (body.startsWith("[")) {
+      try {
+        JSONArray arr = new JSONArray(body);
+        for (int i = 0; i < arr.length() && configs.size() < 500; i++) {
+          Object item = arr.get(i);
+          if (item instanceof JSONObject) {
+            JSONObject obj = (JSONObject) item;
+            if (obj.optJSONArray("outbounds") != null) configs.add(obj.toString());
+          } else if (item instanceof String) {
+            String s = ((String) item).trim();
+            if (isSupportedScheme(s)) configs.add(s);
+          }
+        }
+        if (!configs.isEmpty()) return configs;
+      } catch (Exception ignored) { }
+    }
+
     for (String line : body.split("\\r?\\n")) {
       String value = line.trim();
-      if (value.startsWith("vmess://") || value.startsWith("vless://")
-          || value.startsWith("trojan://") || value.startsWith("ss://")
-          || value.startsWith("socks://") || value.startsWith("socks5://")) configs.add(value);
+      if (isSupportedScheme(value)) {
+        configs.add(value);
+      } else {
+        // Handle Markdown or list-prefixed subscription lines containing share links
+        int idx = findFirstLinkIndex(value);
+        if (idx > 0) {
+          String extracted = value.substring(idx).split("[\\s)\"'<>]+", 2)[0].trim();
+          if (isSupportedScheme(extracted)) configs.add(extracted);
+        }
+      }
       if (configs.size() >= 500) break;
     }
     return configs;
+  }
+
+  private static boolean isSupportedScheme(String value) {
+    String lower = value.toLowerCase(Locale.ROOT);
+    return lower.startsWith("vmess://")
+        || lower.startsWith("vless://")
+        || lower.startsWith("trojan://")
+        || lower.startsWith("ss://")
+        || lower.startsWith("socks://")
+        || lower.startsWith("socks5://")
+        || lower.startsWith("aether://")
+        || lower.startsWith("masque://")
+        || lower.startsWith("chain://");
+  }
+
+  private static int findFirstLinkIndex(String line) {
+    String lower = line.toLowerCase(Locale.ROOT);
+    String[] schemes = {"vless://", "vmess://", "trojan://", "ss://", "socks5://", "socks://", "masque://", "aether://", "chain://"};
+    int best = -1;
+    for (String s : schemes) {
+      int pos = lower.indexOf(s);
+      if (pos >= 0 && (best == -1 || pos < best)) best = pos;
+    }
+    return best;
   }
 
   public static long pingMillis(String value) throws Exception {
@@ -235,19 +315,58 @@ public final class ConfigCatalog {
     }
   }
 
+  public static String sanitizeBrandTerms(String raw) {
+    if (raw == null) return "";
+    return raw
+        .replaceAll("(?i)\\b(PattNG|PattN|v2rayNG|Patterniha)\\b", "AzadiVPN")
+        .replaceAll("https?://\\S+", "")
+        .replaceAll("@[A-Za-z0-9_]+", "")
+        .replaceAll("[|•]+", " ")
+        .replaceAll("\\s{2,}", " ")
+        .trim();
+  }
+
   public static String displayName(String value) {
-    if (value.startsWith("{")) return "کانفیگ Xray";
+    if (value == null || value.trim().isEmpty()) return "AzadiVPN";
+    if (value.startsWith("{")) return "AzadiVPN • AzadiClinet JSON";
+    String clean = "";
     int hash = value.indexOf('#');
     if (hash >= 0 && hash + 1 < value.length()) {
-      String name = Uri.decode(value.substring(hash + 1));
-      if (!name.trim().isEmpty()) return name;
+      String decoded = Uri.decode(value.substring(hash + 1));
+      clean = sanitizeBrandTerms(decoded);
     }
-    return value.substring(0, Math.min(value.indexOf("://") > 0 ? value.indexOf("://") : value.length(), 12))
-        + " • " + Config.endpointLabel(value);
+    if (clean.isEmpty()) {
+      int schemeEnd = value.indexOf("://");
+      String proto = schemeEnd > 0
+          ? value.substring(0, Math.min(schemeEnd, 12)).toUpperCase(Locale.ROOT)
+          : "NODE";
+      return "AzadiVPN • " + proto + " • " + Config.endpointLabel(value);
+    }
+    if (clean.regionMatches(true, 0, "Azadi", 0, 5)) return clean;
+    return "AzadiVPN • " + clean;
+  }
+
+  public static String detectCountryCode(String name, String config) {
+    String combined = ((name == null ? "" : name) + " " + (config == null ? "" : config))
+        .toUpperCase(Locale.ROOT);
+    if (combined.contains("🇩🇪") || combined.contains("GERMANY") || combined.contains(" DE ") || combined.contains("-DE")) return "DE";
+    if (combined.contains("🇺🇸") || combined.contains("USA") || combined.contains("UNITED STATES") || combined.contains(" US ")) return "US";
+    if (combined.contains("🇳🇱") || combined.contains("NETHERLANDS") || combined.contains(" NL ")) return "NL";
+    if (combined.contains("🇫🇮") || combined.contains("FINLAND") || combined.contains(" FI ")) return "FI";
+    if (combined.contains("🇬🇧") || combined.contains("UK") || combined.contains("LONDON") || combined.contains(" GB ")) return "GB";
+    if (combined.contains("🇹🇷") || combined.contains("TURKEY") || combined.contains(" TR ")) return "TR";
+    if (combined.contains("🇫🇷") || combined.contains("FRANCE") || combined.contains(" FR ")) return "FR";
+    if (combined.contains("🇨🇦") || combined.contains("CANADA") || combined.contains(" CA ")) return "CA";
+    if (combined.contains("🇸🇬") || combined.contains("SINGAPORE") || combined.contains(" SG ")) return "SG";
+    if (combined.contains("🇯🇵") || combined.contains("JAPAN") || combined.contains(" JP ")) return "JP";
+    if (combined.contains("🇮🇷") || combined.contains("IRAN") || combined.contains(" IR ")) return "IR";
+    if (combined.contains("MASQUE") || combined.contains("AETHER")) return "MASQUE";
+    if (combined.contains("WARP")) return "WARP";
+    return "GLOBAL";
   }
 
   private static boolean containsLink(String text) {
-    return text.contains("://") || text.startsWith("{");
+    return text.contains("://") || text.startsWith("{") || text.startsWith("[");
   }
 
   private static List<String> allSources(Context context) {

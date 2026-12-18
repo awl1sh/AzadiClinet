@@ -69,8 +69,8 @@ fun GlassCanvasBackground(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x4538BDF8),
-                            Color(0x0038BDF8)
+                            AzadiColors.GlowPrimary,
+                            Color.Transparent
                         ),
                         center = Offset(size.width * 0.16f, size.height * 0.12f),
                         radius = size.width * 0.65f
@@ -81,8 +81,8 @@ fun GlassCanvasBackground(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x368B5CF6),
-                            Color(0x008B5CF6)
+                            AzadiColors.GlowSecondary,
+                            Color.Transparent
                         ),
                         center = Offset(size.width * 0.88f, size.height * 0.34f),
                         radius = size.width * 0.60f
@@ -93,8 +93,8 @@ fun GlassCanvasBackground(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x2E2563EB),
-                            Color(0x002563EB)
+                            AzadiColors.GlowTertiary,
+                            Color.Transparent
                         ),
                         center = Offset(size.width * 0.35f, size.height * 0.88f),
                         radius = size.width * 0.72f
@@ -276,13 +276,15 @@ fun formatIsoDate(iso: String): String {
 fun detectProtocolLabel(configText: String): String {
     val trimmed = configText.trim().lowercase(Locale.ROOT)
     return when {
+        trimmed.startsWith("chain://") -> "Chain (زنجیر)"
         trimmed.startsWith("vless://") -> "VLESS"
         trimmed.startsWith("vmess://") -> "VMess"
         trimmed.startsWith("trojan://") -> "Trojan"
         trimmed.startsWith("ss://") -> "Shadowsocks"
         trimmed.startsWith("socks://") || trimmed.startsWith("socks5://") -> "SOCKS"
         trimmed == "tor" -> "Tor"
-        trimmed == "aether" -> "Aether MASQUE"
+        trimmed == "aether" || trimmed.startsWith("aether://") || trimmed.startsWith("masque://") -> "Aether MASQUE"
+        trimmed == "psiphon" -> "Psiphon"
         trimmed.startsWith("{") -> "Xray JSON"
         trimmed.isEmpty() -> "انتخاب‌نشده"
         else -> "پیکربندی"

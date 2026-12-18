@@ -1,9 +1,14 @@
 package ir.co.azadi.clinet.ui
 
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,17 +29,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -71,34 +80,64 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.co.azadi.clinet.ui.components.GlassCanvasBackground
 import ir.co.azadi.clinet.ui.components.GlassPill
 import ir.co.azadi.clinet.ui.components.GlassTopBar
+import ir.co.azadi.clinet.ui.i18n.AppStrings
+import ir.co.azadi.clinet.ui.i18n.LocalAppStrings
+import ir.co.azadi.clinet.ui.i18n.layoutDirectionForLanguage
+import ir.co.azadi.clinet.ui.i18n.stringsForLanguage
 import ir.co.azadi.clinet.ui.screens.AboutScreen
 import ir.co.azadi.clinet.ui.screens.AddConfigScreen
+import ir.co.azadi.clinet.ui.screens.AetherChainScreen
+import ir.co.azadi.clinet.ui.screens.CinematicEntranceOverlay
 import ir.co.azadi.clinet.ui.screens.ConnectionStatsScreen
+import ir.co.azadi.clinet.ui.screens.FirefoxVpnScreen
+import ir.co.azadi.clinet.ui.screens.FirstLaunchConsentScreen
 import ir.co.azadi.clinet.ui.screens.HomeScreen
+import ir.co.azadi.clinet.ui.screens.ManualConfigScreen
+import ir.co.azadi.clinet.ui.screens.NetworkDiagnosticsScreen
 import ir.co.azadi.clinet.ui.screens.OnlineConfigsScreen
 import ir.co.azadi.clinet.ui.screens.ServersScreen
 import ir.co.azadi.clinet.ui.screens.SettingsScreen
+import ir.co.azadi.clinet.ui.screens.TvDashboardScreen
 import ir.co.azadi.clinet.ui.screens.UpdateScreen
 import ir.co.azadi.clinet.ui.theme.AzadiColors
 import ir.co.azadi.clinet.ui.theme.AzadiTheme
 import ir.co.azadi.clinet.update.InstallSourceDetector
 import kotlinx.coroutines.launch
 
-enum class AzadiRoute(val title: String, val icon: ImageVector) {
-    HOME("خانه · داشبورد VPN", Icons.Rounded.Home),
-    SERVERS("انتخاب سرور", Icons.Rounded.Dns),
-    ONLINE_CONFIGS("کانفیگ‌های آنلاین", Icons.Rounded.CloudDownload),
-    ADD_CONFIG("افزودن کانفیگ و اشتراک", Icons.Rounded.AddCircleOutline),
-    STATS("وضعیت اتصال و مصرف", Icons.Rounded.DataUsage),
-    UPDATE("به‌روزرسانی AzadiClinet", Icons.Rounded.SystemUpdate),
-    SETTINGS("تنظیمات برنامه", Icons.Rounded.Settings),
-    ABOUT("درباره برنامه", Icons.Rounded.Info)
+enum class AzadiRoute(val icon: ImageVector) {
+    HOME(Icons.Rounded.Home),
+    SERVERS(Icons.Rounded.Dns),
+    ONLINE_CONFIGS(Icons.Rounded.CloudDownload),
+    AETHER_CHAIN(Icons.Rounded.Link),
+    MANUAL_CONFIG(Icons.Rounded.Tune),
+    FIREFOX_VPN(Icons.Rounded.VpnLock),
+    ADD_CONFIG(Icons.Rounded.AddCircleOutline),
+    STATS(Icons.Rounded.DataUsage),
+    DIAGNOSTICS(Icons.Rounded.NetworkCheck),
+    UPDATE(Icons.Rounded.SystemUpdate),
+    SETTINGS(Icons.Rounded.Settings),
+    ABOUT(Icons.Rounded.Info);
+
+    fun title(strings: AppStrings): String = when (this) {
+        HOME -> strings.routeHome
+        SERVERS -> strings.routeServers
+        ONLINE_CONFIGS -> strings.routeOnlineConfigs
+        AETHER_CHAIN -> strings.routeAetherChain
+        MANUAL_CONFIG -> strings.routeManualConfig
+        FIREFOX_VPN -> strings.routeFirefoxVpn
+        ADD_CONFIG -> strings.routeAddConfig
+        STATS -> strings.routeStats
+        DIAGNOSTICS -> strings.routeDiagnostics
+        UPDATE -> strings.routeUpdate
+        SETTINGS -> strings.routeSettings
+        ABOUT -> strings.routeAbout
+    }
 }
 
 @Composable
@@ -111,11 +150,15 @@ fun AzadiApp(
     onOpenSupport: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
+    onShareApp: (String) -> Unit,
     onComposeReportEmail: () -> Unit,
     onRecreateForLanguage: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    val localizedStrings = remember(uiState.languageCode) { stringsForLanguage(uiState.languageCode) }
+    val localizedDirection = remember(uiState.languageCode) { layoutDirectionForLanguage(uiState.languageCode) }
 
     var currentRoute by rememberSaveable { mutableStateOf(AzadiRoute.HOME) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -136,406 +179,623 @@ fun AzadiApp(
         }
     }
 
-    AzadiTheme {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                drawerContent = {
-                    ModalDrawerSheet(
-                        modifier = Modifier.width(308.dp),
-                        drawerContainerColor = Color(0xF0F8FAFF),
-                        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .statusBarsPadding()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = Color.White.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
-                                modifier = Modifier.fillMaxWidth()
+    AzadiTheme(preset = uiState.themePreset) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides localizedDirection,
+            LocalAppStrings provides localizedStrings
+        ) {
+            val strings = LocalAppStrings.current
+
+            val isTelevision = remember(activity) {
+                (activity.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+                    Configuration.UI_MODE_TYPE_TELEVISION
+            }
+            val isTvMode = isTelevision || uiState.vpnSettings.tvModeEnabled
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (!uiState.termsAccepted) {
+                    FirstLaunchConsentScreen(
+                        onAccept = { viewModel.acceptTermsFirstLaunch() },
+                        onOpenPrivacyUrl = onOpenExternalUrl
+                    )
+                } else if (isTvMode && currentRoute == AzadiRoute.HOME) {
+                    TvDashboardScreen(
+                        uiState = uiState,
+                        onToggleConnection = {
+                            if (uiState.isConnected) {
+                                onDisconnect()
+                            } else if (uiState.currentConfig.isBlank()) {
+                                viewModel.runRobinHoodAutoPing(autoConnectFastest = true) { best ->
+                                    onRequestConnect(best)
+                                }
+                            } else {
+                                onRequestConnect(uiState.currentConfig)
+                            }
+                        },
+                        onSmartConnect = {
+                            if (uiState.isConnected) {
+                                onDisconnect()
+                            } else {
+                                viewModel.runRobinHoodAutoPing(autoConnectFastest = true) { best ->
+                                    onRequestConnect(best)
+                                }
+                            }
+                        },
+                        onConnectAether = {
+                            onRequestConnect("aether")
+                        },
+                        onSelectAndConnect = { cfg ->
+                            onRequestConnect(cfg)
+                        },
+                        onOpenDiagnostics = {
+                            currentRoute = AzadiRoute.DIAGNOSTICS
+                            viewModel.runLiveDiagnosticsScan()
+                        },
+                        onExitTvMode = {
+                            if (uiState.vpnSettings.tvModeEnabled) {
+                                viewModel.setTvModeEnabled(false)
+                            } else {
+                                currentRoute = AzadiRoute.SERVERS
+                            }
+                        }
+                    )
+                } else {
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            ModalDrawerSheet(
+                                modifier = Modifier.width(312.dp),
+                                drawerContainerColor = AzadiColors.DrawerContainer,
+                                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .statusBarsPadding()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
-                                    Box(
+                                    // Brand & Real User/Device Identity Header Card in Drawer
+                                    Surface(
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = AzadiColors.GlassSurfaceStrong,
+                                        border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
                                         modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(AzadiColors.PrimaryBlue, AzadiColors.SoftPurple)
-                                                )
-                                            ),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                scope.launch { drawerState.close() }
+                                                currentRoute = AzadiRoute.DIAGNOSTICS
+                                                viewModel.runLiveDiagnosticsScan()
+                                            }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Shield,
-                                            contentDescription = "AzadiClinet",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(28.dp)
+                                        Column(modifier = Modifier.padding(14.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(50.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            Brush.linearGradient(
+                                                                listOf(AzadiColors.PrimaryBlue, AzadiColors.SoftPurple)
+                                                            )
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Shield,
+                                                        contentDescription = "AzadiClinet",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "AzadiVPN · آزادی وی‌پی‌ان",
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = AzadiColors.TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = "AzadiClinet · v${updateState.installedVersionName} (${updateState.installedVersionCode})",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = AzadiColors.TextSecondary
+                                                    )
+                                                    Spacer(Modifier.height(4.dp))
+                                                    GlassPill(
+                                                        text = InstallSourceDetector.persianLabel(updateState.installSource),
+                                                        background = AzadiColors.PastelBlue,
+                                                        foreground = AzadiColors.PrimaryBlue
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(Modifier.height(10.dp))
+                                            HorizontalDivider(color = AzadiColors.GlassBorderBlue)
+                                            Spacer(Modifier.height(8.dp))
+
+                                            Text(
+                                                text = uiState.diagnosticsResult.deviceModel.ifBlank { "Android Device" },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = AzadiColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${strings.deviceIdLabel}: ${uiState.diagnosticsResult.appDeviceId}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AzadiColors.PrimaryBlue,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (uiState.diagnosticsResult.connectionType.isNotBlank()) {
+                                                Text(
+                                                    text = "شبکه: ${uiState.diagnosticsResult.connectionType}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AzadiColors.TextMuted
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(14.dp))
+
+                                    AzadiRoute.entries.forEach { route ->
+                                        val selected = currentRoute == route
+                                        val routeLabel = route.title(strings)
+                                        NavigationDrawerItem(
+                                            label = { Text(routeLabel, style = MaterialTheme.typography.bodyLarge) },
+                                            selected = selected,
+                                            onClick = {
+                                                currentRoute = route
+                                                if (route == AzadiRoute.DIAGNOSTICS && uiState.diagnosticsResult.scannedAtMillis == 0L) {
+                                                    viewModel.runLiveDiagnosticsScan()
+                                                }
+                                                scope.launch { drawerState.close() }
+                                            },
+                                            icon = { Icon(route.icon, contentDescription = routeLabel) },
+                                            badge = when {
+                                                route == AzadiRoute.UPDATE && updateState.hasUpdate -> {
+                                                    {
+                                                        Badge(
+                                                            containerColor = if (updateState.isMandatoryUpdate) {
+                                                                AzadiColors.DangerRose
+                                                            } else {
+                                                                AzadiColors.PrimaryBlue
+                                                            }
+                                                        ) {
+                                                            Text("جدید")
+                                                        }
+                                                    }
+                                                }
+                                                route == AzadiRoute.FIREFOX_VPN && uiState.firefoxState.proxyStats.running -> {
+                                                    {
+                                                        Badge(containerColor = AzadiColors.ConnectedEmerald) {
+                                                            Text("فعال")
+                                                        }
+                                                    }
+                                                }
+                                                else -> null
+                                            },
+                                            colors = NavigationDrawerItemDefaults.colors(
+                                                selectedContainerColor = AzadiColors.PastelBlue.copy(alpha = 0.78f),
+                                                selectedIconColor = AzadiColors.PrimaryBlue,
+                                                selectedTextColor = AzadiColors.PrimaryBlue,
+                                                unselectedContainerColor = Color.Transparent,
+                                                unselectedIconColor = AzadiColors.TextSecondary,
+                                                unselectedTextColor = AzadiColors.TextPrimary
+                                            ),
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .padding(vertical = 2.dp)
+                                                .testTag("drawer_item_${route.name.lowercase()}")
                                         )
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "AzadiClinet",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = AzadiColors.TextPrimary
+
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        color = AzadiColors.GlassBorderBlue
+                                    )
+
+                                    NavigationDrawerItem(
+                                        label = { Text(strings.drawerEngines) },
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            onOpenEngineManager()
+                                        },
+                                        icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    NavigationDrawerItem(
+                                        label = { Text(strings.drawerSupport) },
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            onOpenSupport()
+                                        },
+                                        icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null) },
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    NavigationDrawerItem(
+                                        label = { Text(strings.drawerShareApp) },
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            onShareApp(strings.shareInviteMessage)
+                                        },
+                                        icon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.testTag("drawer_share_app_item")
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        GlassCanvasBackground {
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                topBar = {
+                                    GlassTopBar(
+                                        title = currentRoute.title(strings),
+                                        subtitle = if (currentRoute == AzadiRoute.HOME) {
+                                            if (uiState.isConnected) strings.connectedBadge else strings.readyBadge
+                                        } else null,
+                                        onMenuClick = { scope.launch { drawerState.open() } }
+                                    )
+                                }
+                            ) { innerPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding)
+                                ) {
+                                    when (currentRoute) {
+                                        AzadiRoute.HOME -> HomeScreen(
+                                            uiState = uiState,
+                                            updateState = updateState,
+                                            onToggleConnection = {
+                                                if (uiState.isConnected) {
+                                                    onDisconnect()
+                                                } else if (uiState.currentConfig.isBlank()) {
+                                                    if (uiState.vpnSettings.smartBestServer) {
+                                                        viewModel.connectFastestServer { best ->
+                                                            onRequestConnect(best)
+                                                        }
+                                                    } else {
+                                                        currentRoute = AzadiRoute.SERVERS
+                                                        viewModel.showSnackbar("ابتدا یک سرور یا کانفیگ انتخاب کنید")
+                                                    }
+                                                } else {
+                                                    onRequestConnect(uiState.currentConfig)
+                                                }
+                                            },
+                                            onSmartConnect = {
+                                                if (uiState.isConnected) {
+                                                    onDisconnect()
+                                                } else {
+                                                    viewModel.connectFastestServer { best ->
+                                                        onRequestConnect(best)
+                                                    }
+                                                }
+                                            },
+                                            onOpenDiagnosticsScan = {
+                                                currentRoute = AzadiRoute.DIAGNOSTICS
+                                                viewModel.runLiveDiagnosticsScan()
+                                            },
+                                            onOpenServers = { currentRoute = AzadiRoute.SERVERS },
+                                            onOpenOnlineConfigs = { currentRoute = AzadiRoute.ONLINE_CONFIGS },
+                                            onOpenFirefoxVpn = { currentRoute = AzadiRoute.FIREFOX_VPN },
+                                            onOpenManualConfig = { currentRoute = AzadiRoute.MANUAL_CONFIG },
+                                            onOpenAetherChain = { currentRoute = AzadiRoute.AETHER_CHAIN },
+                                            onOpenAddConfig = { currentRoute = AzadiRoute.ADD_CONFIG },
+                                            onOpenStats = { currentRoute = AzadiRoute.STATS },
+                                            onOpenUpdate = { currentRoute = AzadiRoute.UPDATE },
+                                            onOpenSupport = onOpenSupport,
+                                            onShareApp = { onShareApp(strings.shareInviteMessage) },
+                                            onDismissOptionalUpdate = { viewModel.updateCoordinator.dismissOptionalUpdate() }
                                         )
-                                        Text(
-                                            text = "نسخه ${updateState.installedVersionName} (ساخت ${updateState.installedVersionCode})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = AzadiColors.TextSecondary
+
+                                        AzadiRoute.SERVERS -> ServersScreen(
+                                            uiState = uiState,
+                                            onRefresh = { viewModel.refreshConfigs() },
+                                            onRunRobinHoodPing = { viewModel.runRobinHoodAutoPing() },
+                                            onPing = { viewModel.measurePing(it) },
+                                            onSelectOnly = {
+                                                viewModel.selectConfig(it)
+                                                viewModel.showSnackbar("سرور انتخاب شد")
+                                            },
+                                            onSelectAndConnect = { cfg ->
+                                                onRequestConnect(cfg)
+                                                currentRoute = AzadiRoute.HOME
+                                            },
+                                            onDeleteUserConfig = { viewModel.removeUserConfig(it) },
+                                            onToggleIranRouting = { viewModel.setIranRoutingEnabled(it) },
+                                            onUpdateIranDat = { viewModel.updateIranDat(force = true, silent = false) }
                                         )
-                                        Spacer(Modifier.height(4.dp))
-                                        GlassPill(
-                                            text = InstallSourceDetector.persianLabel(updateState.installSource),
-                                            background = AzadiColors.PastelBlue,
-                                            foreground = AzadiColors.PrimaryBlue
+
+                                        AzadiRoute.ONLINE_CONFIGS -> OnlineConfigsScreen(
+                                            state = uiState.onlineState,
+                                            onSaveEndpoint = { url, key -> viewModel.saveOnlineEndpoint(url, key) },
+                                            onRefresh = { viewModel.refreshOnlineConfigs() },
+                                            onTriggerServerSync = { viewModel.triggerOnlineWorkerSync() },
+                                            onFilterChange = { p, c, s, q -> viewModel.setOnlineFilters(p, c, s, q) },
+                                            onConnectItem = { item ->
+                                                onRequestConnect(item.rawConfig)
+                                                currentRoute = AzadiRoute.HOME
+                                            },
+                                            onSaveItemToLocal = { item -> viewModel.saveOnlineConfigToLocal(item) },
+                                            onRemoveItemLocally = { item -> viewModel.removeOnlineConfigLocally(item) },
+                                            onRestoreRemovedItems = { viewModel.restoreRemovedOnlineConfigs() }
+                                        )
+
+                                        AzadiRoute.AETHER_CHAIN -> AetherChainScreen(
+                                            uiState = uiState,
+                                            onSaveAether = { cfg -> viewModel.saveAetherConfig(cfg) },
+                                            onConnectAether = {
+                                                onRequestConnect("aether")
+                                                currentRoute = AzadiRoute.HOME
+                                            },
+                                            onTestMasqueSnis = { viewModel.testMasqueSnisForMci() },
+                                            onToggleUniversalTorChain = { enabled ->
+                                                viewModel.setUniversalTorPsiphonChain(enabled)
+                                            },
+                                            onSaveAndConnectChain = { hops, name, connectNow ->
+                                                viewModel.saveAndConnectChain(hops, name, connectNow) { chainUri ->
+                                                    onRequestConnect(chainUri)
+                                                    currentRoute = AzadiRoute.HOME
+                                                }
+                                            }
+                                        )
+
+                                        AzadiRoute.MANUAL_CONFIG -> ManualConfigScreen(
+                                            uiState = uiState,
+                                            onSaveConfig = { raw, name -> viewModel.saveUserConfig(raw, name) },
+                                            onConnectConfig = { raw ->
+                                                onRequestConnect(raw)
+                                                currentRoute = AzadiRoute.HOME
+                                            },
+                                            onCopyMessage = { msg -> viewModel.showSnackbar(msg) }
+                                        )
+
+                                        AzadiRoute.FIREFOX_VPN -> FirefoxVpnScreen(
+                                            state = uiState.firefoxState,
+                                            onOpenFxASignIn = {
+                                                onOpenExternalUrl(viewModel.createFirefoxOAuthUrl())
+                                            },
+                                            onSubmitTokenOrRedirect = { input ->
+                                                viewModel.submitFirefoxTokenOrRedirect(input)
+                                            },
+                                            onClearAccount = { viewModel.clearFirefoxAccount() },
+                                            onFetchServers = { viewModel.fetchMozillaServers() },
+                                            onSelectCountry = { code -> viewModel.selectMozillaCountry(code) },
+                                            onPingAndPickBest = { viewModel.pingAndPickBestMozillaServer() },
+                                            onSelectServer = { srv -> viewModel.selectMozillaServer(srv) },
+                                            onUpdateProxyConfig = { mode, port, doh, frag, host, uPort, user, pass ->
+                                                viewModel.updateFirefoxProxyConfig(mode, port, doh, frag, host, uPort, user, pass)
+                                            },
+                                            onStartLocalProxy = { viewModel.startLocalProxy() },
+                                            onStopLocalProxy = { viewModel.stopLocalProxy() },
+                                            onConnectVpnThroughProxy = {
+                                                viewModel.connectVpnThroughLocalProxy { link ->
+                                                    onRequestConnect(link)
+                                                }
+                                            },
+                                            onOpenRepoUrl = onOpenExternalUrl
+                                        )
+
+                                        AzadiRoute.ADD_CONFIG -> AddConfigScreen(
+                                            uiState = uiState,
+                                            onSaveConfig = { raw, name -> viewModel.saveUserConfig(raw, name) },
+                                            onConnectConfig = { raw ->
+                                                onRequestConnect(raw)
+                                            },
+                                            onAddSubscription = { url -> viewModel.addSubscriptionSource(url) },
+                                            onRemoveSubscription = { url -> viewModel.removeSubscriptionSource(url) },
+                                            onOpenManualScreen = { currentRoute = AzadiRoute.MANUAL_CONFIG },
+                                            onOpenUrl = onOpenExternalUrl
+                                        )
+
+                                        AzadiRoute.STATS -> ConnectionStatsScreen(
+                                            uiState = uiState,
+                                            onToggleConnection = {
+                                                if (uiState.isConnected) onDisconnect()
+                                                else onRequestConnect(uiState.currentConfig)
+                                            },
+                                            onOpenEngineManager = onOpenEngineManager
+                                        )
+
+                                        AzadiRoute.DIAGNOSTICS -> NetworkDiagnosticsScreen(
+                                            scanResult = uiState.diagnosticsResult,
+                                            isScanning = uiState.isScanningNetwork,
+                                            onRunLiveScan = { viewModel.runLiveDiagnosticsScan() },
+                                            onCopyDeviceId = {
+                                                viewModel.showSnackbar("شناسه دستگاه کپی شد")
+                                            }
+                                        )
+
+                                        AzadiRoute.UPDATE -> UpdateScreen(
+                                            updateState = updateState,
+                                            onCheckAgain = { viewModel.updateCoordinator.checkForUpdates(manual = true) },
+                                            onStartUpdate = { viewModel.updateCoordinator.startUpdate(activity) },
+                                            onInstallUpdate = { viewModel.updateCoordinator.installVerifiedApk(activity) },
+                                            onCancelDownload = { viewModel.updateCoordinator.cancelDownload() },
+                                            onRequestInstallPermission = {
+                                                viewModel.updateCoordinator.requestUnknownSourcesPermission(activity)
+                                            },
+                                            onOpenReleasePage = { viewModel.updateCoordinator.openReleasePage(activity) }
+                                        )
+
+                                        AzadiRoute.SETTINGS -> SettingsScreen(
+                                            uiState = uiState,
+                                            updateState = updateState,
+                                            onSelectTheme = { preset -> viewModel.setThemePreset(preset) },
+                                            onSelectLanguage = { code ->
+                                                viewModel.setLanguage(code)
+                                                onRecreateForLanguage()
+                                            },
+                                            onToggleAutoUpdateNotify = { enabled ->
+                                                viewModel.updateCoordinator.setAutoCheckNotifications(enabled)
+                                            },
+                                            onSetDonationMinutes = { viewModel.setDonationIntervalMinutes(it) },
+                                            onToggleAutoConnectOnLaunch = { viewModel.setAutoConnectOnLaunch(it) },
+                                            onToggleSmartBestServer = { viewModel.setSmartBestServer(it) },
+                                            onToggleIpv6LeakGuard = { viewModel.setBlockIpv6Leaks(it) },
+                                            onToggleKillSwitch = { viewModel.setKillSwitchBlocking(it) },
+                                            onToggleIranRouting = { viewModel.setIranRoutingEnabled(it) },
+                                            onToggleIranAutoUpdate = { viewModel.setIranGeoAutoUpdate(it) },
+                                            onUpdateIranDatNow = { viewModel.updateIranDat(force = true, silent = false) },
+                                            onSaveDns = { p, s -> viewModel.saveDnsSettings(p, s) },
+                                            onSaveDohUrl = { url -> viewModel.saveDohUrl(url) },
+                                            onSaveDomainRules = { b, p -> viewModel.saveDomainRules(b, p) },
+                                            onSaveTlsSecurityOptions = { fp, cipher, unencrypted ->
+                                                viewModel.saveTlsSecurityOptions(fp, cipher, unencrypted)
+                                            },
+                                            onToggleUniversalTorChain = { enabled ->
+                                                viewModel.setUniversalTorPsiphonChain(enabled)
+                                            },
+                                            onToggleTvMode = { enabled ->
+                                                viewModel.setTvModeEnabled(enabled)
+                                            },
+                                            onOpenAetherEditor = {
+                                                currentRoute = AzadiRoute.AETHER_CHAIN
+                                            },
+                                            onLoadInstalledApps = { viewModel.loadInstalledApps() },
+                                            onSaveSplitTunnel = { mode, pkgs -> viewModel.saveSplitTunnel(mode, pkgs) },
+                                            onOpenNotificationSettings = onOpenNotificationSettings,
+                                            onOpenEngineManager = onOpenEngineManager,
+                                            onOpenSupport = onOpenSupport,
+                                            onShareApp = { onShareApp(strings.shareInviteMessage) },
+                                            onOpenDonate = { viewModel.openDonationDialog() },
+                                            onOpenUrl = onOpenExternalUrl
+                                        )
+
+                                        AzadiRoute.ABOUT -> AboutScreen(
+                                            uiState = uiState,
+                                            updateState = updateState,
+                                            onCheckUpdate = { viewModel.updateCoordinator.checkForUpdates(manual = true) },
+                                            onOpenUpdateScreen = { currentRoute = AzadiRoute.UPDATE },
+                                            onOpenDiagnostics = {
+                                                currentRoute = AzadiRoute.DIAGNOSTICS
+                                                viewModel.runLiveDiagnosticsScan()
+                                            },
+                                            onShareApp = { onShareApp(strings.shareInviteMessage) },
+                                            onComposeReportEmail = onComposeReportEmail,
+                                            onOpenSupport = onOpenSupport,
+                                            onOpenUrl = onOpenExternalUrl
                                         )
                                     }
                                 }
                             }
-
-                            Spacer(Modifier.height(14.dp))
-
-                            AzadiRoute.entries.forEach { route ->
-                                val selected = currentRoute == route
-                                NavigationDrawerItem(
-                                    label = { Text(route.title, style = MaterialTheme.typography.bodyLarge) },
-                                    selected = selected,
-                                    onClick = {
-                                        currentRoute = route
-                                        scope.launch { drawerState.close() }
-                                    },
-                                    icon = { Icon(route.icon, contentDescription = route.title) },
-                                    badge = if (route == AzadiRoute.UPDATE && updateState.hasUpdate) {
-                                        {
-                                            Badge(
-                                                containerColor = if (updateState.isMandatoryUpdate) {
-                                                    AzadiColors.DangerRose
-                                                } else {
-                                                    AzadiColors.PrimaryBlue
-                                                }
-                                            ) {
-                                                Text("جدید")
-                                            }
-                                        }
-                                    } else null,
-                                    colors = NavigationDrawerItemDefaults.colors(
-                                        selectedContainerColor = AzadiColors.PastelBlue.copy(alpha = 0.78f),
-                                        selectedIconColor = AzadiColors.PrimaryBlue,
-                                        selectedTextColor = AzadiColors.PrimaryBlue,
-                                        unselectedContainerColor = Color.Transparent,
-                                        unselectedIconColor = AzadiColors.TextSecondary,
-                                        unselectedTextColor = AzadiColors.TextPrimary
-                                    ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .padding(vertical = 2.dp)
-                                        .testTag("drawer_item_${route.name.lowercase()}")
-                                )
-                            }
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                color = AzadiColors.GlassBorderBlue
-                            )
-
-                            NavigationDrawerItem(
-                                label = { Text("مدیریت هسته‌ها (Xray/Tor/Aether)") },
-                                selected = false,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    onOpenEngineManager()
-                                },
-                                icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            NavigationDrawerItem(
-                                label = { Text("پشتیبانی آنلاین") },
-                                selected = false,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    onOpenSupport()
-                                },
-                                icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null) },
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            NavigationDrawerItem(
-                                label = { Text("پنل مدیریت پیام‌ها") },
-                                selected = false,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    onOpenExternalUrl(AzadiViewModel.ADMIN_PANEL)
-                                },
-                                icon = { Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null) },
-                                shape = RoundedCornerShape(16.dp)
-                            )
                         }
                     }
-                }
-            ) {
-                GlassCanvasBackground {
-                    Scaffold(
-                        containerColor = Color.Transparent,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        topBar = {
-                            GlassTopBar(
-                                title = currentRoute.title,
-                                subtitle = if (currentRoute == AzadiRoute.HOME) {
-                                    if (uiState.isConnected) "اتصال امن فعال" else "آماده اتصال"
-                                } else null,
-                                onMenuClick = { scope.launch { drawerState.open() } }
-                            )
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            when (currentRoute) {
-                                AzadiRoute.HOME -> HomeScreen(
-                                    uiState = uiState,
-                                    updateState = updateState,
-                                    onToggleConnection = {
-                                        if (uiState.isConnected) {
-                                            onDisconnect()
-                                        } else if (uiState.currentConfig.isBlank()) {
-                                            if (uiState.vpnSettings.smartBestServer) {
-                                                viewModel.connectFastestServer { best ->
-                                                    onRequestConnect(best)
-                                                }
-                                            } else {
-                                                currentRoute = AzadiRoute.SERVERS
-                                                viewModel.showSnackbar("ابتدا یک سرور یا کانفیگ انتخاب کنید")
-                                            }
-                                        } else {
-                                            onRequestConnect(uiState.currentConfig)
-                                        }
-                                    },
-                                    onSmartConnect = {
-                                        if (uiState.isConnected) {
-                                            onDisconnect()
-                                        } else {
-                                            viewModel.connectFastestServer { best ->
-                                                onRequestConnect(best)
-                                            }
-                                        }
-                                    },
-                                    onOpenServers = { currentRoute = AzadiRoute.SERVERS },
-                                    onOpenOnlineConfigs = { currentRoute = AzadiRoute.ONLINE_CONFIGS },
-                                    onOpenAddConfig = { currentRoute = AzadiRoute.ADD_CONFIG },
-                                    onOpenStats = { currentRoute = AzadiRoute.STATS },
-                                    onOpenUpdate = { currentRoute = AzadiRoute.UPDATE },
-                                    onOpenSupport = onOpenSupport,
-                                    onDismissOptionalUpdate = { viewModel.updateCoordinator.dismissOptionalUpdate() }
-                                )
 
-                                AzadiRoute.SERVERS -> ServersScreen(
-                                    uiState = uiState,
-                                    onRefresh = { viewModel.refreshConfigs() },
-                                    onPing = { viewModel.measurePing(it) },
-                                    onSelectOnly = {
-                                        viewModel.selectConfig(it)
-                                        viewModel.showSnackbar("سرور انتخاب شد")
-                                    },
-                                    onSelectAndConnect = { cfg ->
-                                        onRequestConnect(cfg)
-                                        currentRoute = AzadiRoute.HOME
-                                    },
-                                    onDeleteUserConfig = { viewModel.removeUserConfig(it) }
+                    if (updateState.isMandatoryUpdate && currentRoute != AzadiRoute.UPDATE) {
+                        AlertDialog(
+                            onDismissRequest = { },
+                            title = { Text("به‌روزرسانی اجباری AzadiClinet") },
+                            text = {
+                                Text(
+                                    text = updateState.releaseInfo?.let {
+                                        "نسخه ${it.versionName} شامل اصلاحات حیاتی است و برای ادامه استفاده باید نصب شود."
+                                    } ?: "نسخه جدید حیاتی در Google Play موجود است و باید نصب شود."
                                 )
-
-                                AzadiRoute.ONLINE_CONFIGS -> OnlineConfigsScreen(
-                                    state = uiState.onlineState,
-                                    onSaveEndpoint = { url, key -> viewModel.saveOnlineEndpoint(url, key) },
-                                    onRefresh = { viewModel.refreshOnlineConfigs() },
-                                    onTriggerServerSync = { viewModel.triggerOnlineWorkerSync() },
-                                    onFilterChange = { p, c, s, q -> viewModel.setOnlineFilters(p, c, s, q) },
-                                    onConnectItem = { item ->
-                                        onRequestConnect(item.rawConfig)
-                                        currentRoute = AzadiRoute.HOME
-                                    },
-                                    onSaveItemToLocal = { item -> viewModel.saveOnlineConfigToLocal(item) },
-                                    onRemoveItemLocally = { item -> viewModel.removeOnlineConfigLocally(item) },
-                                    onRestoreRemovedItems = { viewModel.restoreRemovedOnlineConfigs() }
-                                )
-
-                                AzadiRoute.ADD_CONFIG -> AddConfigScreen(
-                                    uiState = uiState,
-                                    onSaveConfig = { raw, name -> viewModel.saveUserConfig(raw, name) },
-                                    onConnectConfig = { raw ->
-                                        onRequestConnect(raw)
-                                    },
-                                    onAddSubscription = { url -> viewModel.addSubscriptionSource(url) },
-                                    onRemoveSubscription = { url -> viewModel.removeSubscriptionSource(url) },
-                                    onOpenUrl = onOpenExternalUrl
-                                )
-
-                                AzadiRoute.STATS -> ConnectionStatsScreen(
-                                    uiState = uiState,
-                                    onToggleConnection = {
-                                        if (uiState.isConnected) onDisconnect()
-                                        else onRequestConnect(uiState.currentConfig)
-                                    },
-                                    onOpenEngineManager = onOpenEngineManager
-                                )
-
-                                AzadiRoute.UPDATE -> UpdateScreen(
-                                    updateState = updateState,
-                                    onCheckAgain = { viewModel.updateCoordinator.checkForUpdates(manual = true) },
-                                    onStartUpdate = { viewModel.updateCoordinator.startUpdate(activity) },
-                                    onInstallUpdate = { viewModel.updateCoordinator.installVerifiedApk(activity) },
-                                    onCancelDownload = { viewModel.updateCoordinator.cancelDownload() },
-                                    onRequestInstallPermission = {
-                                        viewModel.updateCoordinator.requestUnknownSourcesPermission(activity)
-                                    },
-                                    onOpenReleasePage = { viewModel.updateCoordinator.openReleasePage(activity) }
-                                )
-
-                                AzadiRoute.SETTINGS -> SettingsScreen(
-                                    uiState = uiState,
-                                    updateState = updateState,
-                                    onSelectLanguage = { code ->
-                                        viewModel.setLanguage(code)
-                                        onRecreateForLanguage()
-                                    },
-                                    onToggleAutoUpdateNotify = { enabled ->
-                                        viewModel.updateCoordinator.setAutoCheckNotifications(enabled)
-                                    },
-                                    onSetDonationMinutes = { viewModel.setDonationIntervalMinutes(it) },
-                                    onToggleAutoConnectOnLaunch = { viewModel.setAutoConnectOnLaunch(it) },
-                                    onToggleSmartBestServer = { viewModel.setSmartBestServer(it) },
-                                    onToggleIpv6LeakGuard = { viewModel.setBlockIpv6Leaks(it) },
-                                    onToggleKillSwitch = { viewModel.setKillSwitchBlocking(it) },
-                                    onSaveDns = { p, s -> viewModel.saveDnsSettings(p, s) },
-                                    onSaveDomainRules = { b, p -> viewModel.saveDomainRules(b, p) },
-                                    onLoadInstalledApps = { viewModel.loadInstalledApps() },
-                                    onSaveSplitTunnel = { mode, pkgs -> viewModel.saveSplitTunnel(mode, pkgs) },
-                                    onOpenNotificationSettings = onOpenNotificationSettings,
-                                    onOpenEngineManager = onOpenEngineManager,
-                                    onOpenSupport = onOpenSupport,
-                                    onOpenDonate = { viewModel.openDonationDialog() },
-                                    onOpenUrl = onOpenExternalUrl
-                                )
-
-                                AzadiRoute.ABOUT -> AboutScreen(
-                                    updateState = updateState,
-                                    onCheckUpdate = { viewModel.updateCoordinator.checkForUpdates(manual = true) },
-                                    onOpenUpdateScreen = { currentRoute = AzadiRoute.UPDATE },
-                                    onComposeReportEmail = onComposeReportEmail,
-                                    onOpenSupport = onOpenSupport,
-                                    onOpenUrl = onOpenExternalUrl
-                                )
+                            },
+                            confirmButton = {
+                                Button(onClick = {
+                                    currentRoute = AzadiRoute.UPDATE
+                                    viewModel.updateCoordinator.startUpdate(activity)
+                                }) {
+                                    Text("رفتن به به‌روزرسانی")
+                                }
                             }
-                        }
-                    }
-                }
-            }
-
-            if (updateState.isMandatoryUpdate && currentRoute != AzadiRoute.UPDATE) {
-                AlertDialog(
-                    onDismissRequest = { },
-                    title = { Text("به‌روزرسانی اجباری AzadiClinet") },
-                    text = {
-                        Text(
-                            text = updateState.releaseInfo?.let {
-                                "نسخه ${it.versionName} شامل اصلاحات حیاتی است و برای ادامه استفاده باید نصب شود."
-                            } ?: "نسخه جدید حیاتی در Google Play موجود است و باید نصب شود."
                         )
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            currentRoute = AzadiRoute.UPDATE
-                            viewModel.updateCoordinator.startUpdate(activity)
-                        }) {
-                            Text("رفتن به به‌روزرسانی")
-                        }
                     }
-                )
-            }
 
-            uiState.activeAdminPopup?.let { popup ->
-                AlertDialog(
-                    onDismissRequest = { viewModel.dismissAdminPopup() },
-                    title = { Text(popup.title) },
-                    text = { Text(popup.message) },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.dismissAdminPopup() }) {
-                            Text("بستن")
-                        }
-                    },
-                    confirmButton = {
-                        if (popup.link.startsWith("https://")) {
-                            Button(onClick = {
-                                viewModel.dismissAdminPopup()
-                                onOpenExternalUrl(popup.link)
-                            }) {
-                                Text("بیشتر بدانید")
+                    uiState.activeAdminPopup?.let { popup ->
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissAdminPopup() },
+                            title = { Text(popup.title) },
+                            text = { Text(popup.message) },
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissAdminPopup() }) {
+                                    Text("بستن")
+                                }
+                            },
+                            confirmButton = {
+                                if (popup.link.startsWith("https://")) {
+                                    Button(onClick = {
+                                        viewModel.dismissAdminPopup()
+                                        onOpenExternalUrl(popup.link)
+                                    }) {
+                                        Text("بیشتر بدانید")
+                                    }
+                                } else {
+                                    Button(onClick = { viewModel.dismissAdminPopup() }) {
+                                        Text("متوجه شدم")
+                                    }
+                                }
                             }
-                        } else {
-                            Button(onClick = { viewModel.dismissAdminPopup() }) {
-                                Text("متوجه شدم")
+                        )
+                    }
+
+                    if (uiState.showDonationDialog) {
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissDonationDialog() },
+                            title = { Text("دونیت شو") },
+                            text = {
+                                Text("اگر این برنامه برایتان مفید است، با حمایت اختیاری به ادامهٔ توسعه و نگهداری آن کمک کنید.")
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissDonationDialog() }) {
+                                    Text("بعداً")
+                                }
+                            },
+                            confirmButton = {
+                                Button(onClick = {
+                                    viewModel.dismissDonationDialog()
+                                    onOpenExternalUrl(AzadiViewModel.DONATE_URL)
+                                }) {
+                                    Text("رفتن به صفحهٔ دونیت")
+                                }
                             }
-                        }
+                        )
                     }
-                )
-            }
 
-            if (uiState.showDonationDialog) {
-                AlertDialog(
-                    onDismissRequest = { viewModel.dismissDonationDialog() },
-                    title = { Text("دونیت شو") },
-                    text = {
-                        Text("اگر این برنامه برایتان مفید است، با حمایت اختیاری به ادامهٔ توسعه و نگهداری آن کمک کنید.")
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.dismissDonationDialog() }) {
-                            Text("بعداً")
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            viewModel.dismissDonationDialog()
-                            onOpenExternalUrl(AzadiViewModel.DONATE_URL)
-                        }) {
-                            Text("رفتن به صفحهٔ دونیت")
-                        }
+                    if (uiState.showChannelReminderDialog) {
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissChannelReminder() },
+                            title = { Text("پشتیبانی و عضویت کانال تلگرام") },
+                            text = {
+                                Text("برای دریافت آخرین اخبار، آپدیت‌ها و پشتیبانی، کانال رسمی تلگرام علی احمدی را دنبال کنید.")
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissChannelReminder() }) {
+                                    Text("بعداً")
+                                }
+                            },
+                            confirmButton = {
+                                Button(onClick = {
+                                    viewModel.dismissChannelReminder()
+                                    onOpenExternalUrl("https://t.me/al1ahmadi")
+                                }) {
+                                    Text("باز کردن تلگرام")
+                                }
+                            }
+                        )
                     }
-                )
-            }
+                }
 
-            // Channel Reminder Dialog (VelaBox removed as requested)
-            if (uiState.showChannelReminderDialog) {
-                AlertDialog(
-                    onDismissRequest = { viewModel.dismissChannelReminder() },
-                    title = { Text("پشتیبانی و عضویت کانال تلگرام") },
-                    text = {
-                        Text("برای دریافت آخرین اخبار، آپدیت‌ها و پشتیبانی، کانال رسمی تلگرام علی احمدی را دنبال کنید.")
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.dismissChannelReminder() }) {
-                            Text("بعداً")
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            viewModel.dismissChannelReminder()
-                            onOpenExternalUrl("https://t.me/al1ahmadi")
-                        }) {
-                            Text("باز کردن تلگرام")
-                        }
-                    }
-                )
+                // Cinematic splash entrance overlay on initial app launch
+                AnimatedVisibility(
+                    visible = uiState.showCinematicIntro,
+                    exit = fadeOut(animationSpec = tween(420))
+                ) {
+                    CinematicEntranceOverlay(
+                        onFinished = { viewModel.dismissCinematicIntro() }
+                    )
+                }
             }
         }
     }

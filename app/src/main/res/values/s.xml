@@ -1,5 +1,6 @@
 <resources>
-  <string name="app_name">AZADI VPN</string>
+  <string name="app_name">AzadiVPN</string>
+  <string name="app_name_alt">AzadiClinet</string>
   <string name="connection">Secure connection</string>
   <string name="connect">Connect</string>
   <string name="disconnect">Disconnect</string>

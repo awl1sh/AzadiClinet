@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './db.mjs';
-import { RateLimiter } from './auth.mjs';
+import { TokenBucketRateLimiter, createRateLimitMiddleware } from './rateLimiter.mjs';
 import { handleApiV1 } from './apiV1.mjs';
 import { handleAdminRoutes } from './adminRoutes.mjs';
 
@@ -28,15 +28,19 @@ function readFormBody(req) {
   });
 }
 
-export function createServer({ dbPath } = {}) {
+export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = {}) {
   const db = openDatabase(dbPath);
-  const rateLimiter = new RateLimiter(60_000, Number(process.env.API_DEFAULT_RATE_LIMIT || 120));
+  const rateLimiter = new TokenBucketRateLimiter({
+    windowMs: rateLimitWindowMs ?? Number(process.env.API_RATE_LIMIT_WINDOW_MS || 60_000),
+    defaultCapacity: rateLimitCapacity ?? Number(process.env.API_DEFAULT_RATE_LIMIT || 120)
+  });
+  const rateLimitMiddleware = createRateLimitMiddleware(rateLimiter);
 
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       if (url.pathname.startsWith('/api/v1/')) {
-        handleApiV1(req, res, url, db, rateLimiter);
+        handleApiV1(req, res, url, db, rateLimitMiddleware);
         return;
       }
       if (url.pathname === '/' || url.pathname.startsWith('/admin')) {
@@ -57,10 +61,11 @@ export function createServer({ dbPath } = {}) {
   });
 
   server.on('close', () => {
+    rateLimiter.dispose();
     try { db.close(); } catch {}
   });
 
-  return { server, db };
+  return { server, db, rateLimiter };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

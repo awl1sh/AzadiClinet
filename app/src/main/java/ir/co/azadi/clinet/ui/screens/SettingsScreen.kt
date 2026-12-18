@@ -1,8 +1,11 @@
 package ir.co.azadi.clinet.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,27 +15,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -61,7 +70,10 @@ import ir.co.azadi.clinet.ui.AzadiUiState
 import ir.co.azadi.clinet.ui.AzadiViewModel
 import ir.co.azadi.clinet.ui.components.GlassCard
 import ir.co.azadi.clinet.ui.components.GlassPill
+import ir.co.azadi.clinet.ui.components.formatBytes
+import ir.co.azadi.clinet.ui.i18n.LocalAppStrings
 import ir.co.azadi.clinet.ui.theme.AzadiColors
+import ir.co.azadi.clinet.ui.theme.AzadiThemePreset
 import ir.co.azadi.clinet.update.UpdateUiState
 
 private val supportedLanguages = listOf(
@@ -75,7 +87,9 @@ private val supportedLanguages = listOf(
     "fr" to "Français",
     "de" to "Deutsch",
     "tr" to "Türkçe",
-    "pt" to "Português",
+    "pt" to "Português (Brasil)",
+    "pt-pt" to "Português (Portugal)",
+    "ps" to "پښتو (Pashto)",
     "it" to "Italiano",
     "hi" to "हिन्दी",
     "bn" to "বাংলা",
@@ -93,10 +107,26 @@ private val supportedLanguages = listOf(
     "el" to "Ελληνικά"
 )
 
+private data class ThemeOptionMeta(
+    val preset: AzadiThemePreset,
+    val label: String,
+    val swatchPrimary: Color,
+    val swatchSecondary: Color
+)
+
+private val themeOptions = listOf(
+    ThemeOptionMeta(AzadiThemePreset.OCEAN_GLASS, "آبی اقیانوسی", Color(0xFF2563EB), Color(0xFF7C3AED)),
+    ThemeOptionMeta(AzadiThemePreset.PURPLE_AURORA, "شفق بنفش", Color(0xFF7C3AED), Color(0xFFEC4899)),
+    ThemeOptionMeta(AzadiThemePreset.EMERALD_MINT, "زمردی شفاف", Color(0xFF0D9488), Color(0xFF06B6D4)),
+    ThemeOptionMeta(AzadiThemePreset.WARM_SUNSET, "غروب طلایی", Color(0xFFEA580C), Color(0xFFF59E0B)),
+    ThemeOptionMeta(AzadiThemePreset.MIDNIGHT_DARK, "تیره نیمه‌شب", Color(0xFF0F172A), Color(0xFF38BDF8))
+)
+
 @Composable
 fun SettingsScreen(
     uiState: AzadiUiState,
     updateState: UpdateUiState,
+    onSelectTheme: (AzadiThemePreset) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onToggleAutoUpdateNotify: (Boolean) -> Unit,
     onSetDonationMinutes: (Int) -> Unit,
@@ -104,25 +134,38 @@ fun SettingsScreen(
     onToggleSmartBestServer: (Boolean) -> Unit,
     onToggleIpv6LeakGuard: (Boolean) -> Unit,
     onToggleKillSwitch: (Boolean) -> Unit,
+    onToggleIranRouting: (Boolean) -> Unit,
+    onToggleIranAutoUpdate: (Boolean) -> Unit,
+    onUpdateIranDatNow: () -> Unit,
     onSaveDns: (String, String) -> Unit,
+    onSaveDohUrl: (String) -> Unit,
     onSaveDomainRules: (String, String) -> Unit,
+    onSaveTlsSecurityOptions: (String, String, Boolean) -> Unit,
+    onToggleUniversalTorChain: (Boolean) -> Unit,
+    onToggleTvMode: (Boolean) -> Unit,
+    onOpenAetherEditor: () -> Unit,
     onLoadInstalledApps: () -> Unit,
     onSaveSplitTunnel: (String, Set<String>) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenEngineManager: () -> Unit,
     onOpenSupport: () -> Unit,
+    onShareApp: () -> Unit,
     onOpenDonate: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showDonationIntervalDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDnsDialog by remember { mutableStateOf(false) }
+    var showDohDialog by remember { mutableStateOf(false) }
     var showRoutingDialog by remember { mutableStateOf(false) }
     var showSplitTunnelDialog by remember { mutableStateOf(false) }
+    var showTlsSecurityDialog by remember { mutableStateOf(false) }
 
     val vpn = uiState.vpnSettings
+    val geo = uiState.iranGeoStatus
     val currentLanguageName = supportedLanguages.firstOrNull { it.first == uiState.languageCode }?.second
         ?: "زبان دستگاه"
 
@@ -140,6 +183,84 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Theme & Language Card
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.themeTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AzadiColors.TextPrimary
+                )
+                GlassPill(
+                    text = themeOptions.firstOrNull { it.preset == uiState.themePreset }?.label ?: "پوسته",
+                    background = AzadiColors.PastelBlue,
+                    foreground = AzadiColors.PrimaryBlue,
+                    icon = Icons.Rounded.Palette
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                themeOptions.forEach { opt ->
+                    val selected = uiState.themePreset == opt.preset
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) AzadiColors.PastelBlue else AzadiColors.GlassSurfaceStrong,
+                        border = BorderStroke(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) AzadiColors.PrimaryBlue else AzadiColors.GlassBorderBlue
+                        ),
+                        modifier = Modifier
+                            .clickable { onSelectTheme(opt.preset) }
+                            .testTag("theme_option_${opt.preset.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(opt.swatchPrimary)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(opt.swatchSecondary)
+                            )
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AzadiColors.TextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            SettingsRowItem(
+                icon = Icons.Rounded.Language,
+                title = strings.languageTitle,
+                subtitle = currentLanguageName,
+                onClick = { showLanguageDialog = true }
+            )
+        }
+
+        // VPN Core & Iran Geo Routing Card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -152,7 +273,7 @@ fun SettingsScreen(
                     color = AzadiColors.TextPrimary
                 )
                 GlassPill(
-                    text = "Xray TUN",
+                    text = "Xray 26.12 · Aether 2.5.2",
                     background = AzadiColors.PastelEmerald,
                     foreground = AzadiColors.ConnectedEmerald
                 )
@@ -175,6 +296,30 @@ fun SettingsScreen(
                 checked = vpn.smartBestServer,
                 onCheckedChange = onToggleSmartBestServer,
                 testTag = "switch_smart_best_server"
+            )
+
+            SettingsSwitchItem(
+                icon = Icons.Rounded.Public,
+                title = "مسیر مستقیم سایت‌های ایران (iran.dat)",
+                subtitle = "عبور مستقیم دامنه‌های ایرانی (.ir) و مسدودسازی تبلیغات از مخزن jsDelivr",
+                checked = vpn.iranRoutingEnabled,
+                onCheckedChange = onToggleIranRouting,
+                testTag = "switch_iran_routing"
+            )
+
+            SettingsSwitchItem(
+                icon = Icons.Rounded.Update,
+                title = "به‌روزرسانی خودکار iran.dat",
+                subtitle = if (geo.installed) "نصب‌شده (${formatBytes(geo.fileSizeBytes)}) · SHA-256: ${geo.sha256Prefix}" else "هنوز دانلود نشده است",
+                checked = geo.autoUpdateEnabled,
+                onCheckedChange = onToggleIranAutoUpdate
+            )
+
+            SettingsRowItem(
+                icon = Icons.Rounded.Update,
+                title = if (uiState.isUpdatingIranGeo) "در حال دانلود و راستی‌آزمایی iran.dat…" else "دریافت / بررسی دستی iran.dat",
+                subtitle = "بررسی هش SHA-256 از bootmortis/iran-hosted-domains",
+                onClick = onUpdateIranDatNow
             )
 
             SettingsSwitchItem(
@@ -203,10 +348,49 @@ fun SettingsScreen(
             )
 
             SettingsRowItem(
+                icon = Icons.Rounded.Http,
+                title = "DNS رمزگذاری‌شده (DoH)",
+                subtitle = vpn.dohUrl,
+                onClick = { showDohDialog = true }
+            )
+
+            SettingsRowItem(
                 icon = Icons.Rounded.Route,
                 title = "قوانین مسیریابی دامنه‌ها",
                 subtitle = "مستقیم: ${vpn.bypassDomains.size} دامنه · تونل: ${vpn.proxyDomains.size} دامنه",
                 onClick = { showRoutingDialog = true }
+            )
+
+            SettingsRowItem(
+                icon = Icons.Rounded.Security,
+                title = "فینگرپرینت TLS، cipherSuites و اتصال بدون رمز",
+                subtitle = "فینگرپرینت: ${vpn.defaultTlsFingerprint} · ${if (vpn.cipherSuites.isBlank()) "Cipher خودکار" else "Cipher سفارشی"}",
+                onClick = { showTlsSecurityDialog = true }
+            )
+
+            SettingsRowItem(
+                icon = Icons.Rounded.AutoAwesome,
+                title = strings.aetherEditorTitle,
+                subtitle = "MASQUE HTTP/3 · STUN · SNI: ${vpn.aether.sni} · خروجی: ${vpn.aether.carrierOutput}",
+                onClick = onOpenAetherEditor
+            )
+
+            SettingsSwitchItem(
+                icon = Icons.Rounded.Route,
+                title = "زنجیره سراسری Tor / Psiphon",
+                subtitle = "عبور زنجیره‌ای ترافیک خروجی از پل Tor / Aether",
+                checked = vpn.universalTorPsiphonChain,
+                onCheckedChange = onToggleUniversalTorChain,
+                testTag = "switch_universal_tor_chain"
+            )
+
+            SettingsSwitchItem(
+                icon = Icons.Rounded.Apps,
+                title = strings.tvModeTitle,
+                subtitle = "نمایش رابط بزرگ و بهینه برای کنترل از راه دور Android TV",
+                checked = vpn.tvModeEnabled,
+                onCheckedChange = onToggleTvMode,
+                testTag = "switch_tv_mode"
             )
 
             SettingsRowItem(
@@ -217,33 +401,6 @@ fun SettingsScreen(
                     onLoadInstalledApps()
                     showSplitTunnelDialog = true
                 }
-            )
-        }
-
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "ظاهر و زبان برنامه",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AzadiColors.TextPrimary
-                )
-                GlassPill(
-                    text = "پوسته روشن شیشه‌ای",
-                    background = AzadiColors.PastelBlue,
-                    foreground = AzadiColors.PrimaryBlue
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-
-            SettingsRowItem(
-                icon = Icons.Rounded.Language,
-                title = "زبان برنامه (۲۵ زبان زنده دنیا)",
-                subtitle = currentLanguageName,
-                onClick = { showLanguageDialog = true }
             )
         }
 
@@ -280,16 +437,22 @@ fun SettingsScreen(
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "ابزارها و خدمات آنلاین",
+                text = "ابزارها، اشتراک‌گذاری و پشتیبانی",
                 style = MaterialTheme.typography.titleMedium,
                 color = AzadiColors.TextPrimary
             )
             Spacer(Modifier.height(6.dp))
 
             SettingsRowItem(
+                icon = Icons.Rounded.Share,
+                title = strings.drawerShareApp,
+                subtitle = AzadiViewModel.SHARE_APP_URL,
+                onClick = onShareApp
+            )
+            SettingsRowItem(
                 icon = Icons.Rounded.Build,
                 title = "مدیریت هسته‌ها و موتورها",
-                subtitle = "Xray Core · Tor · Aether MASQUE",
+                subtitle = "Xray Core · Tor · Aether MASQUE · Firefox Core",
                 onClick = onOpenEngineManager
             )
             SettingsRowItem(
@@ -297,12 +460,6 @@ fun SettingsScreen(
                 title = "پشتیبانی آنلاین",
                 subtitle = "ارسال تیکت و پیگیری",
                 onClick = onOpenSupport
-            )
-            SettingsRowItem(
-                icon = Icons.Rounded.AdminPanelSettings,
-                title = "پنل مدیریت پیام‌ها و تبلیغات",
-                subtitle = AzadiViewModel.ADMIN_PANEL,
-                onClick = { onOpenUrl(AzadiViewModel.ADMIN_PANEL) }
             )
             SettingsRowItem(
                 icon = Icons.Rounded.Favorite,
@@ -343,13 +500,57 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDnsDialog = false }) { Text("لغو") }
+                TextButton(onClick = { showDnsDialog = false }) { Text(strings.cancelBtn) }
             },
             confirmButton = {
                 TextButton(onClick = {
                     onSaveDns(primaryText, secondaryText)
                     showDnsDialog = false
-                }) { Text("ذخیره") }
+                }) { Text(strings.saveBtn) }
+            }
+        )
+    }
+
+    if (showDohDialog) {
+        var dohText by remember { mutableStateOf(vpn.dohUrl) }
+        AlertDialog(
+            onDismissRequest = { showDohDialog = false },
+            title = { Text("DNS رمزگذاری‌شده (DoH)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dohText,
+                        onValueChange = { dohText = it },
+                        singleLine = true,
+                        label = { Text("نشانی HTTPS سرویس DoH") }
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "Cloudflare" to "https://1.1.1.1/dns-query",
+                            "Google" to "https://dns.google/dns-query",
+                            "Quad9" to "https://dns.quad9.net/dns-query",
+                            "Shecan" to "https://free.shecan.ir/dns-query"
+                        ).forEach { (label, url) ->
+                            FilterChip(
+                                selected = dohText == url,
+                                onClick = { dohText = url },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDohDialog = false }) { Text(strings.cancelBtn) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveDohUrl(dohText)
+                    showDohDialog = false
+                }) { Text(strings.saveBtn) }
             }
         )
     }
@@ -387,13 +588,13 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRoutingDialog = false }) { Text("لغو") }
+                TextButton(onClick = { showRoutingDialog = false }) { Text(strings.cancelBtn) }
             },
             confirmButton = {
                 TextButton(onClick = {
                     onSaveDomainRules(bypassText, proxyText)
                     showRoutingDialog = false
-                }) { Text("ذخیره") }
+                }) { Text(strings.saveBtn) }
             }
         )
     }
@@ -494,13 +695,13 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSplitTunnelDialog = false }) { Text("لغو") }
+                TextButton(onClick = { showSplitTunnelDialog = false }) { Text(strings.cancelBtn) }
             },
             confirmButton = {
                 TextButton(onClick = {
                     onSaveSplitTunnel(selectedMode, selectedPkgs)
                     showSplitTunnelDialog = false
-                }) { Text("ذخیره") }
+                }) { Text(strings.saveBtn) }
             }
         )
     }
@@ -508,7 +709,7 @@ fun SettingsScreen(
     if (showLanguageDialog) {
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("انتخاب زبان برنامه") },
+            title = { Text(strings.languageTitle) },
             text = {
                 Column(
                     modifier = Modifier
@@ -569,7 +770,7 @@ fun SettingsScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showDonationIntervalDialog = false }) { Text("لغو") }
+                TextButton(onClick = { showDonationIntervalDialog = false }) { Text(strings.cancelBtn) }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -578,7 +779,7 @@ fun SettingsScreen(
                         onSetDonationMinutes(value)
                         showDonationIntervalDialog = false
                     }
-                }) { Text("ذخیره") }
+                }) { Text(strings.saveBtn) }
             }
         )
     }
@@ -590,7 +791,7 @@ fun SettingsScreen(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "اطلاعات فنی پایه (مدل دستگاه، نسخه سیستم‌عامل و وضعیت شبکه) صرفاً برای پایداری اتصال، بررسی نسخه و گزارش خطای ارسالی کاربر استفاده می‌شود و هیچ اطلاعات شخصی بدون اجازه کاربر جمع‌آوری یا منتشر نمی‌شود.\n\nقوانین کامل استفاده در نشانی:\n${AzadiViewModel.PRIVACY_URL}\n\nتماس پشتیبانی: ahmadiapps@outlook.com",
+                        text = "اطلاعات فنی پایه (مدل دستگاه، نوع شبکه، DNS فعال و نسخه سیستم‌عامل) صرفاً برای پایداری اتصال، تشخیص نشت IP/DNS و گزارش خطای ارسالی کاربر روی خود دستگاه نمایش داده می‌شود و هیچ اطلاعات شخصی بدون اجازه کاربر جمع‌آوری یا منتشر نمی‌شود.\n\nقوانین کامل استفاده در نشانی:\n${AzadiViewModel.PRIVACY_URL}\n\nتماس پشتیبانی: ahmadiapps@outlook.com",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -603,6 +804,76 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) { Text("تأیید") }
+            }
+        )
+    }
+
+    if (showTlsSecurityDialog) {
+        var fpText by remember { mutableStateOf(vpn.defaultTlsFingerprint) }
+        var cipherText by remember { mutableStateOf(vpn.cipherSuites) }
+        var allowUnencrypted by remember { mutableStateOf(vpn.allowUnencryptedPublicLinks) }
+        AlertDialog(
+            onDismissRequest = { showTlsSecurityDialog = false },
+            title = { Text("تنظیمات TLS، cipherSuites و unsafe") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("فینگرپرینت TLS پیش‌فرض", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ir.co.azadi.clinet.vpn.VpnPreferencesRepository.AVAILABLE_FINGERPRINTS.forEach { fp ->
+                            FilterChip(
+                                selected = fpText.equals(fp, ignoreCase = true),
+                                onClick = { fpText = fp },
+                                label = { Text(if (fp == "unsafe") "unsafe" else fp) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = cipherText,
+                        onValueChange = { cipherText = it },
+                        singleLine = true,
+                        label = { Text("cipherSuites") },
+                        placeholder = { Text("TLS_AES_128_GCM_SHA256:...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ir.co.azadi.clinet.vpn.VpnPreferencesRepository.AVAILABLE_CIPHER_SUITES.forEach { (suite, title) ->
+                            FilterChip(
+                                selected = cipherText == suite,
+                                onClick = { cipherText = suite },
+                                label = { Text(title) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "اجازه اتصال غیررمزنگاری‌شده برای آدرس عمومی (VLESS / Trojan)",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = allowUnencrypted, onCheckedChange = { allowUnencrypted = it })
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTlsSecurityDialog = false }) { Text(strings.cancelBtn) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveTlsSecurityOptions(fpText, cipherText, allowUnencrypted)
+                    showTlsSecurityDialog = false
+                }) { Text(strings.saveBtn) }
             }
         )
     }
@@ -658,7 +929,7 @@ private fun SettingsRowItem(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.56f),
+        color = AzadiColors.GlassSurfaceStrong.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
         modifier = Modifier
             .fillMaxWidth()

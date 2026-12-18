@@ -29,16 +29,16 @@ public final class EngineManagerActivity extends Activity {
     scroll.addView(page);
     setContentView(scroll);
 
-    TextView title = text("مدیریت هسته‌ها و موتورها", 21, true);
+    TextView title = text("مدیریت هسته‌ها و موتورهای AzadiVPN", 21, true);
     title.setGravity(Gravity.CENTER);
     page.addView(title);
-    page.addView(text("Xray، Tor و Aether همراه برنامه هستند. هستهٔ Xray و Tor در فایل امضاشدهٔ برنامه قرار دارند و هر نسخهٔ جدید از GitHub باید با برنامه نصب شود. Aether قابل دانلود و جایگزینی در داخل برنامه است.", 14, false));
+    page.addView(text("Xray v26.12.15، Aether v2.5.2، hev-socks5-tunnel v2.20.0 و Tor همراه AzadiVPN (آزادی کلاینت) هستند. هسته‌های Xray و Tor داخل بسته امضاشده قرار دارند و Aether قابل به‌روزرسانی درون‌برنامه‌ای است.", 14, false));
 
-    page.addView(engineCard("Xray Core", "VLESS · VMess · Trojan · Shadowsocks · JSON", XRAY_RELEASE,
+    page.addView(engineCard("Xray Core (AndroidLibXrayLite v26.12.15)", "VLESS · VMess · Trojan · Shadowsocks · Unencrypted Public · cipherSuites · Chain", XRAY_RELEASE,
         "آخرین هستهٔ Xray", "https://github.com/2dust/AndroidLibXrayLite"));
-    page.addView(engineCard("Tor", "Socks 9050 · Android 24+", TOR_RELEASE,
+    page.addView(engineCard("Tor Onion Router (0.4.8.22)", "Socks 9050 · زنجیره جهانی Tor · Android 24+", TOR_RELEASE,
         "آخرین هستهٔ Tor", "https://github.com/guardianproject/tor-android"));
-    page.addView(engineCard("Aether", "MASQUE · Android 10+", AETHER_RELEASE,
+    page.addView(engineCard("Aether v2.5.2 + hev-socks5-tunnel 2.20.0", "MASQUE · HTTP/3 · STUN Opener · SNI www.aparat.ir · ECH · Psiphon · Android 10+", AETHER_RELEASE,
         "به‌روزرسانی Aether درون‌برنامه‌ای", null));
 
     LinearLayout custom = card();

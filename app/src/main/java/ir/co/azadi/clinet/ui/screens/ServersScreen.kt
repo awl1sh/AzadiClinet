@@ -1,6 +1,7 @@
 package ir.co.azadi.clinet.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,22 +16,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,25 +55,61 @@ import ir.co.azadi.clinet.ui.AzadiUiState
 import ir.co.azadi.clinet.ui.components.GlassCard
 import ir.co.azadi.clinet.ui.components.GlassPill
 import ir.co.azadi.clinet.ui.components.detectProtocolLabel
+import ir.co.azadi.clinet.ui.components.formatBytes
+import ir.co.azadi.clinet.ui.i18n.LocalAppStrings
 import ir.co.azadi.clinet.ui.theme.AzadiColors
+
+private fun countryDisplayLabel(code: String): String = when (code.uppercase()) {
+    "DE" -> "🇩🇪 آلمان (DE)"
+    "US" -> "🇺🇸 آمریکا (US)"
+    "NL" -> "🇳🇱 هلند (NL)"
+    "FI" -> "🇫🇮 فنلاند (FI)"
+    "GB" -> "🇬🇧 انگلیس (GB)"
+    "TR" -> "🇹🇷 ترکیه (TR)"
+    "FR" -> "🇫🇷 فرانسه (FR)"
+    "CA" -> "🇨🇦 کانادا (CA)"
+    "SG" -> "🇸🇬 سنگاپور (SG)"
+    "JP" -> "🇯🇵 ژاپن (JP)"
+    "IR" -> "🇮🇷 ایران (IR)"
+    "MASQUE", "WARP" -> "🛡️ MASQUE / WARP"
+    else -> "🌐 عمومی ($code)"
+}
 
 @Composable
 fun ServersScreen(
     uiState: AzadiUiState,
     onRefresh: () -> Unit,
+    onRunRobinHoodPing: () -> Unit,
     onPing: (ConfigCatalog.Entry) -> Unit,
     onSelectAndConnect: (String) -> Unit,
     onSelectOnly: (String) -> Unit,
     onDeleteUserConfig: (String) -> Unit,
+    onToggleIranRouting: (Boolean) -> Unit,
+    onUpdateIranDat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var query by remember { mutableStateOf("") }
-    val filtered = remember(uiState.entries, query) {
+    var selectedCountry by remember { mutableStateOf("") }
+
+    val countryCounts = remember(uiState.entries) {
+        uiState.entries
+            .groupingBy { ConfigCatalog.detectCountryCode(it.name, it.config) }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+    }
+
+    val filtered = remember(uiState.entries, query, selectedCountry) {
         val q = query.trim()
-        if (q.isEmpty()) uiState.entries
-        else uiState.entries.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.config.contains(q, ignoreCase = true)
+        uiState.entries.filter { entry ->
+            val countryOk = selectedCountry.isBlank() ||
+                ConfigCatalog.detectCountryCode(entry.name, entry.config)
+                    .equals(selectedCountry, ignoreCase = true)
+            val queryOk = q.isEmpty() ||
+                entry.name.contains(q, ignoreCase = true) ||
+                entry.config.contains(q, ignoreCase = true)
+            countryOk && queryOk
         }
     }
 
@@ -85,7 +127,7 @@ fun ServersScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "فهرست سرورهای فعال",
+                        text = strings.routeServers,
                         style = MaterialTheme.typography.titleMedium,
                         color = AzadiColors.TextPrimary
                     )
@@ -111,10 +153,10 @@ fun ServersScreen(
                             color = Color.White
                         )
                     } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "تازه‌سازی", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Refresh, contentDescription = strings.refreshBtn, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("تازه‌سازی")
+                    Text(strings.refreshBtn)
                 }
             }
 
@@ -123,18 +165,64 @@ fun ServersScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("جستجو بر اساس نام یا پروتکل...") },
+                placeholder = { Text("جستجو بر اساس نام، کشور یا پروتکل...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.7f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.55f),
+                    focusedContainerColor = AzadiColors.GlassSurfaceStrong,
+                    unfocusedContainerColor = AzadiColors.GlassSurface,
                     focusedBorderColor = AzadiColors.PrimaryBlue,
                     unfocusedBorderColor = AzadiColors.GlassBorderBlue
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onRunRobinHoodPing,
+                enabled = !uiState.isRunningRobinHoodPing && uiState.entries.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("robinhood_auto_ping_button")
+            ) {
+                if (uiState.isRunningRobinHoodPing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("در حال تست پینگ ۵تایی همزمان…")
+                } else {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.robinHoodPingBtn)
+                }
+            }
+
+            if (countryCounts.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCountry.isBlank(),
+                        onClick = { selectedCountry = "" },
+                        label = { Text("${strings.allCountries} (${uiState.entries.size})") }
+                    )
+                    countryCounts.forEach { (code, count) ->
+                        FilterChip(
+                            selected = selectedCountry.equals(code, ignoreCase = true),
+                            onClick = {
+                                selectedCountry = if (selectedCountry.equals(code, ignoreCase = true)) "" else code
+                            },
+                            label = { Text("${countryDisplayLabel(code)} · $count") }
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -144,6 +232,75 @@ fun ServersScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
+            // Dedicated Iran Internet Optimization & iran.dat CDN Routing Card
+            item(key = "iran_internet_repo_card") {
+                val geo = uiState.iranGeoStatus
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = AzadiColors.PastelEmerald.copy(alpha = 0.45f),
+                    borderColor = AzadiColors.ConnectedEmerald.copy(alpha = 0.35f),
+                    padding = 14.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = AzadiColors.ConnectedEmerald
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.iranOptimized + " (iran.dat)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AzadiColors.TextPrimary
+                            )
+                            Text(
+                                text = if (geo.installed) {
+                                    "دیتابیس iran.dat نصب شد (${formatBytes(geo.fileSizeBytes)}) · عبور مستقیم سایت‌های داخلی و مسدودسازی تبلیغات"
+                                } else {
+                                    "مسیریابی دامنه‌های .ir و بانک/خدمات ایران بدون فیلترشکن از مخزن jsDelivr CDN"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AzadiColors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = uiState.vpnSettings.iranRoutingEnabled,
+                            onCheckedChange = onToggleIranRouting
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassPill(
+                            text = if (geo.installed) "SHA-256 تأییدشده" else "در انتظار دانلود از CDN",
+                            background = if (geo.installed) AzadiColors.PastelEmerald else AzadiColors.PastelAmber,
+                            foreground = if (geo.installed) AzadiColors.ConnectedEmerald else AzadiColors.WarningAmber
+                        )
+                        OutlinedButton(
+                            onClick = onUpdateIranDat,
+                            enabled = !uiState.isUpdatingIranGeo,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue)
+                        ) {
+                            if (uiState.isUpdatingIranGeo) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Update, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (geo.installed) "به‌روزرسانی iran.dat" else "دانلود iran.dat")
+                        }
+                    }
+                }
+            }
+
             item(key = "builtin_engines") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -173,7 +330,7 @@ fun ServersScreen(
                             text = if (uiState.isRefreshingConfigs) {
                                 "در حال دریافت سرورها از منابع اشتراک..."
                             } else {
-                                "سروری یافت نشد. از صفحه «افزودن کانفیگ» لینک اشتراک یا کانفیگ اضافه کنید یا دکمه تازه‌سازی را بزنید."
+                                "سروری با فیلتر فعلی یافت نشد. فیلتر کشور را تغییر دهید یا دکمه تازه‌سازی را بزنید."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = AzadiColors.TextSecondary
@@ -184,10 +341,13 @@ fun ServersScreen(
                 items(filtered.take(150), key = { it.config }) { entry ->
                     val isSelected = uiState.currentConfig == entry.config
                     val pingText = uiState.pingResults[entry.config] ?: "تست TCP"
+                    val countryTag = ConfigCatalog.detectCountryCode(entry.name, entry.config)
                     ServerItemCard(
                         entry = entry,
+                        countryTag = countryTag,
                         isSelected = isSelected,
                         pingText = pingText,
+                        connectLabel = strings.connectBtn,
                         onPing = { onPing(entry) },
                         onSelect = { onSelectOnly(entry.config) },
                         onConnect = { onSelectAndConnect(entry.config) },
@@ -233,8 +393,10 @@ private fun BuiltInModeCard(
 @Composable
 private fun ServerItemCard(
     entry: ConfigCatalog.Entry,
+    countryTag: String,
     isSelected: Boolean,
     pingText: String,
+    connectLabel: String,
     onPing: () -> Unit,
     onSelect: () -> Unit,
     onConnect: () -> Unit,
@@ -261,9 +423,14 @@ private fun ServerItemCard(
                         background = AzadiColors.PastelPurple,
                         foreground = AzadiColors.SoftPurple
                     )
+                    GlassPill(
+                        text = countryTag,
+                        background = AzadiColors.PastelCyan,
+                        foreground = AzadiColors.SkyBlue
+                    )
                     if (entry.source == "کاربر") {
                         GlassPill(
-                            text = "ذخیره‌شده",
+                            text = "ساخته/ذخیره‌شده",
                             background = AzadiColors.PastelEmerald,
                             foreground = AzadiColors.ConnectedEmerald
                         )
@@ -328,7 +495,7 @@ private fun ServerItemCard(
                 colors = ButtonDefaults.buttonColors(containerColor = AzadiColors.PrimaryBlue),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("اتصال")
+                Text(connectLabel)
             }
         }
     }
