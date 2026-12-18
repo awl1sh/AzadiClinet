@@ -119,7 +119,6 @@ private val themeOptions = listOf(
     ThemeOptionMeta(AzadiThemePreset.PURPLE_AURORA, "شفق بنفش", Color(0xFF7C3AED), Color(0xFFEC4899)),
     ThemeOptionMeta(AzadiThemePreset.EMERALD_MINT, "زمردی شفاف", Color(0xFF0D9488), Color(0xFF06B6D4)),
     ThemeOptionMeta(AzadiThemePreset.WARM_SUNSET, "غروب طلایی", Color(0xFFEA580C), Color(0xFFF59E0B)),
-    ThemeOptionMeta(AzadiThemePreset.MIDNIGHT_DARK, "تیره نیمه‌شب", Color(0xFF0F172A), Color(0xFF38BDF8))
 )
 
 @Composable
