@@ -1,0 +1,11 @@
+{
+  "name": "azadiclinet-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "migrate": "node ../database/migrate.mjs",
+    "start": "node src/server.mjs",
+    "test": "node --test test/api.test.mjs"
+  }
+}

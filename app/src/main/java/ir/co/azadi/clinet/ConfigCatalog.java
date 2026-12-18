@@ -17,22 +17,37 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
-final class ConfigCatalog {
-  static final String[] DEFAULT_SOURCES = {
-      "https://rapid-river-38d1.alishjokerbot-39a.workers.dev/sub/raw/S9ByF%40!_6wBPPmgL?app=xray#%F0%9F%92%A6%20BPB%20Raw",
+public final class ConfigCatalog {
+  public static final String[] DEFAULT_SOURCES = {
+      "https://raw.githubusercontent.com/patterniha/Free-Configs/refs/heads/main/configs.txt#%D9%BE%D8%AA%D8%B1%D9%86%DB%8C%D9%87%D8%A7",
+      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/aether#%D8%A7%D8%AA%D8%B1",
+      "https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/mahsa#%D9%85%D9%87%D8%B3%D8%A7",
+      "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt",
+      "https://gist.githubusercontent.com/iampedii/625e3c091ee8110d87818764688e3d38/raw/whitevpn-private",
       "https://raw.githubusercontent.com/ThomasJasperthecat/sub/main/sublist1.txt",
+      "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_VLESS_RUS_mobile.txt",
+      "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
+      "https://mifa.world/vless",
+      "https://raw.githubusercontent.com/pytimusprime/FreeV2ray/refs/heads/main/all_servers.txt",
+      "https://raw.githubusercontent.com/masir-sefid/Sub/main/@Masir_Sefid.txt",
+      "https://sub.iampedi5.live/sub/base64.txt",
+      "https://sub.whitedns.one/sub/mihomo.yaml",
       "https://raw.githubusercontent.com/masir-sefid/Sub/main/Telegram-Channel-@Masir_Sefid.txt"
   };
   private static final String PREFS = "azadi_catalog";
-  static volatile int unavailableSources;
+  public static volatile int unavailableSources;
 
-  static final class Entry {
-    final String name;
-    final String config;
-    final String source;
+  public static final class Entry {
+    public final String name;
+    public final String config;
+    public final String source;
 
-    Entry(String name, String config, String source) {
+    public Entry(String name, String config, String source) {
       this.name = name;
       this.config = config;
       this.source = source;
@@ -41,36 +56,66 @@ final class ConfigCatalog {
 
   private ConfigCatalog() {}
 
-  static List<Entry> fetch(Context context) throws Exception {
+  public static List<Entry> fetch(Context context) throws Exception {
     LinkedHashMap<String, Entry> entries = new LinkedHashMap<>();
     for (Entry entry : loadSavedConfigs(context)) entries.put(entry.config, entry);
+
+    List<String> sources = allSources(context);
+    ExecutorService pool = Executors.newFixedThreadPool(4);
+    List<Callable<SourceResult>> tasks = new ArrayList<>();
+    for (String source : sources) {
+      tasks.add(() -> {
+        try {
+          return new SourceResult(source, download(source), null);
+        } catch (Exception e) {
+          return new SourceResult(source, null, e);
+        }
+      });
+    }
+
     Exception lastError = null;
     int failures = 0;
-    for (String source : allSources(context)) {
-      String body;
-      try {
-        body = download(source);
-      } catch (Exception e) {
-        lastError = e;
-        failures++;
-        continue;
-      }
-      for (String value : parseFeed(body)) {
-        try {
-          Config.build(value);
-          String name = displayName(value);
-          entries.putIfAbsent(value, new Entry(name, value, source));
-        } catch (Exception ignored) {
-          // Feeds often include unsupported protocols; keep valid entries and skip the rest.
+    try {
+      List<Future<SourceResult>> futures = pool.invokeAll(tasks);
+      for (Future<SourceResult> future : futures) {
+        SourceResult res = future.get();
+        if (res.error != null || res.body == null) {
+          lastError = res.error;
+          failures++;
+          continue;
+        }
+        for (String value : parseFeed(res.body)) {
+          try {
+            Config.build(value);
+            String name = displayName(value);
+            entries.putIfAbsent(value, new Entry(name, value, res.source));
+          } catch (Exception ignored) {
+            // Feeds often include unsupported protocols; keep valid entries and skip the rest.
+          }
         }
       }
+    } finally {
+      pool.shutdownNow();
     }
+
     unavailableSources = failures;
     if (entries.isEmpty() && lastError != null) throw lastError;
     return new ArrayList<>(entries.values());
   }
 
-  static void addSource(Context context, String source) {
+  private static final class SourceResult {
+    final String source;
+    final String body;
+    final Exception error;
+
+    SourceResult(String source, String body, Exception error) {
+      this.source = source;
+      this.body = body;
+      this.error = error;
+    }
+  }
+
+  public static void addSource(Context context, String source) {
     if (source == null || !source.trim().startsWith("https://"))
       throw new IllegalArgumentException("فقط اشتراک HTTPS پذیرفته می‌شود");
     Set<String> sources = new HashSet<>(userSources(context));
@@ -80,17 +125,17 @@ final class ConfigCatalog {
     preferences(context).edit().putStringSet("user_sources", sources).apply();
   }
 
-  static void removeSource(Context context, String source) {
+  public static void removeSource(Context context, String source) {
     Set<String> sources = new HashSet<>(userSources(context));
     sources.remove(source);
     preferences(context).edit().putStringSet("user_sources", sources).apply();
   }
 
-  static Set<String> userSources(Context context) {
+  public static Set<String> userSources(Context context) {
     return new HashSet<>(preferences(context).getStringSet("user_sources", new HashSet<>()));
   }
 
-  static void addConfig(Context context, String name, String value) throws Exception {
+  public static void addConfig(Context context, String name, String value) throws Exception {
     String config = value.trim();
     Config.build(config);
     JSONArray saved = new JSONArray(preferences(context).getString("user_configs", "[]"));
@@ -102,7 +147,17 @@ final class ConfigCatalog {
     preferences(context).edit().putString("user_configs", saved.toString()).apply();
   }
 
-  static List<Entry> loadSavedConfigs(Context context) throws Exception {
+  public static void removeConfig(Context context, String config) throws Exception {
+    JSONArray saved = new JSONArray(preferences(context).getString("user_configs", "[]"));
+    JSONArray next = new JSONArray();
+    for (int i = 0; i < saved.length(); i++) {
+      JSONObject item = saved.getJSONObject(i);
+      if (!config.equals(item.optString("config"))) next.put(item);
+    }
+    preferences(context).edit().putString("user_configs", next.toString()).apply();
+  }
+
+  public static List<Entry> loadSavedConfigs(Context context) throws Exception {
     List<Entry> result = new ArrayList<>();
     JSONArray saved = new JSONArray(preferences(context).getString("user_configs", "[]"));
     for (int i = 0; i < saved.length(); i++) {
@@ -117,7 +172,7 @@ final class ConfigCatalog {
     connection.setConnectTimeout(8000);
     connection.setReadTimeout(10000);
     connection.setInstanceFollowRedirects(true);
-    connection.setRequestProperty("User-Agent", "AzadiClient/0.1.1 Android");
+    connection.setRequestProperty("User-Agent", "AzadiClient/0.1.6 Android");
     try {
       int status = connection.getResponseCode();
       if (status < 200 || status >= 300) throw new java.io.IOException("HTTP " + status);
@@ -164,13 +219,14 @@ final class ConfigCatalog {
     for (String line : body.split("\\r?\\n")) {
       String value = line.trim();
       if (value.startsWith("vmess://") || value.startsWith("vless://")
-          || value.startsWith("trojan://") || value.startsWith("ss://")) configs.add(value);
+          || value.startsWith("trojan://") || value.startsWith("ss://")
+          || value.startsWith("socks://") || value.startsWith("socks5://")) configs.add(value);
       if (configs.size() >= 500) break;
     }
     return configs;
   }
 
-  static long pingMillis(String value) throws Exception {
+  public static long pingMillis(String value) throws Exception {
     String[] endpoint = Config.endpoint(value);
     long started = System.nanoTime();
     try (Socket socket = new Socket()) {
@@ -179,7 +235,7 @@ final class ConfigCatalog {
     }
   }
 
-  static String displayName(String value) {
+  public static String displayName(String value) {
     if (value.startsWith("{")) return "کانفیگ Xray";
     int hash = value.indexOf('#');
     if (hash >= 0 && hash + 1 < value.length()) {

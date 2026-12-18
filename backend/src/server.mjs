@@ -1,0 +1,73 @@
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDatabase } from './db.mjs';
+import { RateLimiter } from './auth.mjs';
+import { handleApiV1 } from './apiV1.mjs';
+import { handleAdminRoutes } from './adminRoutes.mjs';
+
+function readFormBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > 64 * 1024) {
+        reject(new Error('Body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const params = new URLSearchParams(raw);
+      resolve(Object.fromEntries(params.entries()));
+    });
+    req.on('error', reject);
+  });
+}
+
+export function createServer({ dbPath } = {}) {
+  const db = openDatabase(dbPath);
+  const rateLimiter = new RateLimiter(60_000, Number(process.env.API_DEFAULT_RATE_LIMIT || 120));
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      if (url.pathname.startsWith('/api/v1/')) {
+        handleApiV1(req, res, url, db, rateLimiter);
+        return;
+      }
+      if (url.pathname === '/' || url.pathname.startsWith('/admin')) {
+        if (url.pathname === '/') {
+          res.writeHead(302, { Location: '/admin/' });
+          res.end();
+          return;
+        }
+        await handleAdminRoutes(req, res, url, db, readFormBody);
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'not_found' }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'internal_server_error' }));
+    }
+  });
+
+  server.on('close', () => {
+    try { db.close(); } catch {}
+  });
+
+  return { server, db };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 8080);
+  const host = process.env.HOST || '127.0.0.1';
+  const { server } = createServer();
+  server.listen(port, host, () => {
+    console.log(`AzadiClinet backend listening on http://${host}:${port}`);
+  });
+}

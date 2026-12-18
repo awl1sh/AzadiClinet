@@ -91,6 +91,11 @@ jobs:
             exit 1
           }
           gradle assembleRelease bundleRelease
+          for apk in app/build/outputs/apk/release/*.apk; do
+            if [ -f "$apk" ]; then
+              sha256sum "$apk" > "${apk}.sha256"
+            fi
+          done
 
       - name: Upload signed APK and AAB
         uses: actions/upload-artifact@v4
@@ -99,6 +104,7 @@ jobs:
           name: azadiclient-signed
           path: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/*.apk.sha256
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
@@ -124,7 +130,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          mapfile -t assets < <(find build -type f \( -name '*.apk' -o -name '*.aab' \) | sort)
+          mapfile -t assets < <(find build -type f \( -name '*.apk' -o -name '*.apk.sha256' -o -name '*.aab' \) | sort)
           if [ "${#assets[@]}" -eq 0 ]; then
             echo "::error::No signed APK or AAB files were downloaded."
             find build -maxdepth 4 -type f -print || true

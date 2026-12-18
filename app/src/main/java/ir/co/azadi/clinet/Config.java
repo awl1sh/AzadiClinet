@@ -2,10 +2,11 @@ package ir.co.azadi.clinet;
 
 import android.net.Uri;
 import android.util.Base64;
+import java.util.Set;
 import org.json.*;
 
 /** Converts supported share links into Xray TUN configurations. */
-final class Config {
+public final class Config {
   static JSONObject o(Object... kv) throws JSONException {
     JSONObject j = new JSONObject();
     for (int i = 0; i < kv.length; i += 2) j.put((String) kv[i], kv[i + 1]);
@@ -34,7 +35,17 @@ final class Config {
     return mode.equals("tor") ? 9050 : mode.equals("aether") ? 1819 : 0;
   }
 
-  static String build(String input) throws Exception {
+  public static String build(String input) throws Exception {
+    return buildWithOptions(input, "1.1.1.1", "", null, null, false);
+  }
+
+  public static String buildWithOptions(
+      String input,
+      String primaryDns,
+      String secondaryDns,
+      Set<String> bypassDomains,
+      Set<String> proxyDomains,
+      boolean blockIpv6) throws Exception {
     String value = input.trim();
     if (value.isEmpty()) throw new IllegalArgumentException("کانفیگ خالی است");
     if (value.regionMatches(true, 0, "psiphon", 0, 7))
@@ -51,6 +62,7 @@ final class Config {
     }
 
     JSONObject config = o("log", o("loglevel", "warning"), "inbounds", a(inbound));
+    String safePrimary = (primaryDns != null && !primaryDns.trim().isEmpty()) ? primaryDns.trim() : "1.1.1.1";
     int socks = socksPort(value);
     if (socks > 0) {
       config.put("outbounds", a(
@@ -58,13 +70,51 @@ final class Config {
               o("servers", a(o("address", "127.0.0.1", "port", socks)))),
           o("tag", "dns-out", "protocol", "dns"),
           o("tag", "block", "protocol", "blackhole")));
-      config.put("dns", o("servers", a("tcp://1.1.1.1")));
+      config.put("dns", o("servers", a("tcp://" + safePrimary)));
       config.put("routing", o("rules", a(
           o("type", "field", "inboundTag", a("tun"), "port", "53", "outboundTag", "dns-out"),
           o("type", "field", "network", "udp", "outboundTag", "block"))));
       return config.toString();
     }
-    return config.put("outbounds", a(outbound(value).put("tag", "proxy"))).toString();
+
+    JSONArray outbounds = a(
+        outbound(value).put("tag", "proxy"),
+        o("tag", "direct", "protocol", "freedom"),
+        o("tag", "block", "protocol", "blackhole")
+    );
+    config.put("outbounds", outbounds);
+
+    JSONArray dnsServers = new JSONArray();
+    dnsServers.put(safePrimary);
+    if (secondaryDns != null && !secondaryDns.trim().isEmpty()) dnsServers.put(secondaryDns.trim());
+    config.put("dns", o("servers", dnsServers));
+
+    JSONArray rules = new JSONArray();
+    if (blockIpv6) {
+      rules.put(o("type", "field", "ip", a("::/0"), "outboundTag", "block"));
+    }
+    if (bypassDomains != null && !bypassDomains.isEmpty()) {
+      JSONArray domains = new JSONArray();
+      for (String d : bypassDomains) {
+        if (d != null && !d.trim().isEmpty()) domains.put(d.trim());
+      }
+      if (domains.length() > 0) {
+        rules.put(o("type", "field", "domain", domains, "outboundTag", "direct"));
+      }
+    }
+    if (proxyDomains != null && !proxyDomains.isEmpty()) {
+      JSONArray domains = new JSONArray();
+      for (String d : proxyDomains) {
+        if (d != null && !d.trim().isEmpty()) domains.put(d.trim());
+      }
+      if (domains.length() > 0) {
+        rules.put(o("type", "field", "domain", domains, "outboundTag", "proxy"));
+      }
+    }
+    if (rules.length() > 0) {
+      config.put("routing", o("domainStrategy", "IPIfNonMatch", "rules", rules));
+    }
+    return config.toString();
   }
 
   static JSONObject outbound(String link) throws Exception {
@@ -100,6 +150,15 @@ final class Config {
           a(o("address", host, "port", port, "method", credentials[0], "password", credentials[1]))));
     }
 
+    if (protocol.equals("socks") || protocol.equals("socks5")) {
+      JSONObject server = o("address", host, "port", port);
+      if (userInfo != null && userInfo.contains(":")) {
+        String[] creds = userInfo.split(":", 2);
+        server.put("users", a(o("user", creds[0], "pass", creds[1])));
+      }
+      return o("protocol", "socks", "settings", o("servers", a(server)));
+    }
+
     JSONObject settings;
     if (protocol.equals("vless")) {
       String id = uri.getUserInfo();
@@ -122,7 +181,7 @@ final class Config {
             q(uri, "fp", "chrome"), q(uri, "pbk", ""), q(uri, "sid", ""), q(uri, "spx", "")));
   }
 
-  static String[] endpoint(String input) throws Exception {
+  public static String[] endpoint(String input) throws Exception {
     String value = input.trim();
     if (value.startsWith("vmess://")) {
       JSONObject vmess = new JSONObject(b64(value.substring(8).split("#", 2)[0]));
@@ -151,7 +210,7 @@ final class Config {
     return new String[]{uri.getHost(), Integer.toString(uri.getPort())};
   }
 
-  static String endpointLabel(String input) {
+  public static String endpointLabel(String input) {
     try {
       String[] endpoint = endpoint(input);
       return endpoint[0] + ":" + endpoint[1];
