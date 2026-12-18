@@ -1,42 +1,72 @@
 name: Build APK
+
 on: [push, workflow_dispatch]
+
 permissions:
   contents: read
-jobs:
-- name: Check Keystore Alias
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/check.jks"
 
-          keytool -list -keystore "$RUNNER_TEMP/check.jks" \
-            -storepass "$STORE_PASSWORD"
+jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v5
+
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 24 }
+        with:
+          distribution: temurin
+          java-version: 24
+
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '9.1.0' }
-      - run: |
+        with:
+          gradle-version: '9.1.0'
+
+      - name: Download libv2ray
+        run: |
           mkdir -p app/libs
           curl -fL -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.11/libv2ray.aar
-      - run: |
+
+      - name: Download Aether
+        run: |
           curl -fL https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz | tar xz aether
           mkdir -p app/src/main/jniLibs/arm64-v8a
           mv aether app/src/main/jniLibs/arm64-v8a/libaether.so
-      - run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
-        with: { name: AzadiClinet-apk, path: app/build/outputs/apk/debug/*.apk }
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AzadiClinet-apk
+          path: app/build/outputs/apk/debug/*.apk
+
       - name: Prepare signing key
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64"
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || {
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing."
+            exit 1
+          }
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/azadiclient.jks"
+          test -s "$RUNNER_TEMP/azadiclient.jks"
+
+      - name: Check Keystore entries and alias
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || {
+            echo "::error::Secret ANDROID_KEYSTORE_PASSWORD is missing."
+            exit 1
+          }
+          echo "Listing aliases found in the uploaded keystore:"
+          keytool -list -keystore "$RUNNER_TEMP/azadiclient.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD"
+
       - name: Build signed APK and Play AAB
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -44,27 +74,46 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle assembleRelease bundleRelease
-      - uses: actions/upload-artifact@v4
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEY_ALIAS" || {
+            echo "::error::Secret ANDROID_KEY_ALIAS is missing. Set it to the alias shown in the previous step."
+            exit 1
+          }
+          test -n "$ANDROID_KEY_PASSWORD" || {
+            echo "::error::Secret ANDROID_KEY_PASSWORD is missing."
+            exit 1
+          }
+          gradle assembleRelease bundleRelease
+
+      - name: Upload signed APK and AAB
+        uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: azadiclient-signed
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: azadiclient-signed, path: build }
+        with:
+          name: azadiclient-signed
+          path: build
+
       - name: Publish signed release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mapfile -t assets < <(find build -type f \( -name '*.apk' -o -name '*.aab' \) | sort)
           test "${#assets[@]}" -gt 0
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --title "AZADI VPN $GITHUB_REF_NAME" --generate-notes
