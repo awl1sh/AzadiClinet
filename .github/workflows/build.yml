@@ -1,4 +1,4 @@
-[12/18/2026 11:41 AM] ᴀʟɪ ᴀʜᴍᴀᴅɪ🥀:): name: Build APK
+ name: Build APK
 
 on: [push, workflow_dispatch]
 
