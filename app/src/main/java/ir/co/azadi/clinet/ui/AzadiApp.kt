@@ -298,12 +298,12 @@ fun AzadiApp(
                                                 Spacer(Modifier.width(12.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
-                                                        text = "AzadiVPN · آزادی وی‌پی‌ان",
+                                                        text = "AzadiClient · آزادی وی‌پی‌ان",
                                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                                         color = AzadiColors.TextPrimary
                                                     )
                                                     Text(
-                                                        text = "AzadiClinet · v${updateState.installedVersionName} (${updateState.installedVersionCode})",
+                                                        text = "AzadiClient · v${updateState.installedVersionName} (${updateState.installedVersionCode})",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = AzadiColors.TextSecondary
                                                     )
