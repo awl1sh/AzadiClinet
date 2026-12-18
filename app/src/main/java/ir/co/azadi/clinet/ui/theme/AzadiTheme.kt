@@ -26,8 +26,7 @@ enum class AzadiThemePreset(val id: String) {
     OCEAN_GLASS("ocean_glass"),
     PURPLE_AURORA("purple_aurora"),
     EMERALD_MINT("emerald_mint"),
-    WARM_SUNSET("warm_sunset"),
-    MIDNIGHT_DARK("midnight_dark");
+    WARM_SUNSET("warm_sunset");
 
     companion object {
         fun fromId(id: String?): AzadiThemePreset =
@@ -156,45 +155,11 @@ private val WarmSunsetPalette = OceanPalette.copy(
     pastelCyan = Color(0xFFFEF3C7)
 )
 
-private val MidnightDarkPalette = OceanPalette.copy(
-    isDark = true,
-    canvasTop = Color(0xFF090E1A),
-    canvasMiddle = Color(0xFF0F172A),
-    canvasBottom = Color(0xFF131129),
-    glowPrimary = Color(0x4438BDF8),
-    glowSecondary = Color(0x3A8B5CF6),
-    glowTertiary = Color(0x3210B981),
-    glassSurface = Color(0xB8182238),
-    glassSurfaceStrong = Color(0xE01E293B),
-    drawerContainer = Color(0xF50F172A),
-    glassBorder = Color(0x3894A3B8),
-    glassBorderBlue = Color(0x5238BDF8),
-    glassShadow = Color(0x45000000),
-    primaryBlue = Color(0xFF38BDF8),
-    skyBlue = Color(0xFF22D3EE),
-    softIndigo = Color(0xFF818CF8),
-    softPurple = Color(0xFFA78BFA),
-    pastelBlue = Color(0xFF1E3A5F),
-    pastelPurple = Color(0xFF312E81),
-    pastelCyan = Color(0xFF164E63),
-    connectedEmerald = Color(0xFF34D399),
-    connectedMint = Color(0xFF10B981),
-    pastelEmerald = Color(0xFF064E3B),
-    warningAmber = Color(0xFFFBBF24),
-    pastelAmber = Color(0xFF78350F),
-    dangerRose = Color(0xFFFB7185),
-    pastelRose = Color(0xFF881337),
-    textPrimary = Color(0xFFF1F5F9),
-    textSecondary = Color(0xFFCBD5E1),
-    textMuted = Color(0xFF94A3B8)
-)
-
 fun paletteForPreset(preset: AzadiThemePreset): AzadiPalette = when (preset) {
     AzadiThemePreset.OCEAN_GLASS -> OceanPalette
     AzadiThemePreset.PURPLE_AURORA -> PurpleAuroraPalette
     AzadiThemePreset.EMERALD_MINT -> EmeraldMintPalette
     AzadiThemePreset.WARM_SUNSET -> WarmSunsetPalette
-    AzadiThemePreset.MIDNIGHT_DARK -> MidnightDarkPalette
 }
 
 val LocalAzadiPalette = staticCompositionLocalOf { OceanPalette }
