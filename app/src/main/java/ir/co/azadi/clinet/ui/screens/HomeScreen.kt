@@ -137,8 +137,8 @@ fun HomeScreen(
                 modifier = Modifier.size(48.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("AzadiVPN", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AzadiColors.TextPrimary)
-                Text("AzadiClient · Secure Connection", style = MaterialTheme.typography.bodySmall, color = AzadiColors.TextSecondary)
+                Text("AzadiClient", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AzadiColors.TextPrimary)
+                Text("VPN امن · اتصال آزاد", style = MaterialTheme.typography.bodySmall, color = AzadiColors.TextSecondary)
             }
         }
 
