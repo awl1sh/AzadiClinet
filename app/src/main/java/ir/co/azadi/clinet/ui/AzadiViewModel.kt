@@ -30,6 +30,7 @@ import ir.co.azadi.clinet.firefox.UpstreamTransportMode
 import ir.co.azadi.clinet.geo.IranGeoManager
 import ir.co.azadi.clinet.geo.IranGeoStatus
 import ir.co.azadi.clinet.online.OnlineApiException
+import ir.co.azadi.clinet.online.AdminPanelBridge
 import ir.co.azadi.clinet.online.OnlineCategoryFacet
 import ir.co.azadi.clinet.online.OnlineConfigItem
 import ir.co.azadi.clinet.online.OnlineConfigsClient
@@ -1565,6 +1566,26 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
+                val appKey = onlineClient.getApiKey()
+                if (appKey.length >= 16) {
+                    val managed = runCatching {
+                        AdminPanelBridge(
+                            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+                            appKey
+                        ).messages()
+                    }.getOrNull()
+                    val item = managed?.firstOrNull()
+                    if (item != null) {
+                        val popup = JSONObject()
+                            .put("enabled", true)
+                            .put("id", item.id)
+                            .put("title", item.title)
+                            .put("message", item.body)
+                            .put("link", item.actionUrl)
+                            .put("intervalMinutes", 120)
+                        return@withContext JSONObject().put("popup", popup)
+                    }
+                }
                 val configuredBase = onlineClient.getServerUrl().trimEnd('/')
                 val messagesEndpoint = if (configuredBase.endsWith("/api/v1")) {
                     "$configuredBase/mobile/messages"
