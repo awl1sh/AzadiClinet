@@ -494,7 +494,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val candidateEntries = withContext(Dispatchers.IO) {
                     val current = _uiState.value.entries
-                    val loaded = if (current.isNotEmpty()) current else runCatching { ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
+                    val loaded = if (current.isNotEmpty()) current else runCatching { syncManagedConfigs(); ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
                     val onlineCandidates = _uiState.value.onlineState.items
                         .filter { it.isCompatible }
                         .map { ConfigCatalog.Entry(it.name, it.rawConfig, it.sourceName.ifBlank { "آنلاین" }) }
@@ -636,6 +636,25 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 ConfigCatalog.Entry(it.name, it.rawConfig, tag)
             }
         return (baseEntries + onlineEntries).distinctBy { it.config }
+    }
+
+    /**
+     * Imports approved configs from the shared admin database into the local catalogue.
+     * Each item is de-duplicated by ConfigCatalog and tagged with its managed category.
+     */
+    private fun syncManagedConfigs() {
+        val key = onlineClient.getApiKey()
+        if (key.length < 32) return
+        val managed = AdminPanelBridge(
+            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+            key
+        ).configs(200)
+        managed.forEach { item ->
+            if (item.uri.isNotBlank()) {
+                val label = listOf(item.category, item.name).filter { it.isNotBlank() }.joinToString(" · ")
+                runCatching { ConfigCatalog.addConfig(app, label, item.uri) }
+            }
+        }
     }
 
     fun refreshConfigs() {
