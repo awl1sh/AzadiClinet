@@ -30,6 +30,7 @@ import ir.co.azadi.clinet.firefox.UpstreamTransportMode
 import ir.co.azadi.clinet.geo.IranGeoManager
 import ir.co.azadi.clinet.geo.IranGeoStatus
 import ir.co.azadi.clinet.online.OnlineApiException
+import ir.co.azadi.clinet.online.AdminPanelBridge
 import ir.co.azadi.clinet.online.OnlineCategoryFacet
 import ir.co.azadi.clinet.online.OnlineConfigItem
 import ir.co.azadi.clinet.online.OnlineConfigsClient
@@ -493,7 +494,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val candidateEntries = withContext(Dispatchers.IO) {
                     val current = _uiState.value.entries
-                    val loaded = if (current.isNotEmpty()) current else runCatching { ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
+                    val loaded = if (current.isNotEmpty()) current else runCatching { syncManagedConfigs(); ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
                     val onlineCandidates = _uiState.value.onlineState.items
                         .filter { it.isCompatible }
                         .map { ConfigCatalog.Entry(it.name, it.rawConfig, it.sourceName.ifBlank { "آنلاین" }) }
@@ -635,6 +636,25 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 ConfigCatalog.Entry(it.name, it.rawConfig, tag)
             }
         return (baseEntries + onlineEntries).distinctBy { it.config }
+    }
+
+    /**
+     * Imports approved configs from the shared admin database into the local catalogue.
+     * Each item is de-duplicated by ConfigCatalog and tagged with its managed category.
+     */
+    private fun syncManagedConfigs() {
+        val key = onlineClient.getApiKey()
+        if (key.length < 32) return
+        val managed = AdminPanelBridge(
+            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+            key
+        ).configs(200)
+        managed.forEach { item ->
+            if (item.uri.isNotBlank()) {
+                val label = listOf(item.category, item.name).filter { it.isNotBlank() }.joinToString(" · ")
+                runCatching { ConfigCatalog.addConfig(app, label, item.uri) }
+            }
+        }
     }
 
     fun refreshConfigs() {
@@ -1537,32 +1557,78 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         isFetchingAdmin = true
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                var conn: HttpURLConnection? = null
-                try {
-                    conn = (URL(ADMIN_CONTENT_API).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 5000
-                        readTimeout = 7000
-                        requestMethod = "GET"
-                        setRequestProperty("Accept", "application/json")
+                fun requestJson(endpoint: String): JSONObject? {
+                    var conn: HttpURLConnection? = null
+                    return try {
+                        conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 7000
+                            requestMethod = "GET"
+                            setRequestProperty("Accept", "application/json")
+                        }
+                        if (conn.responseCode !in 200..299) return null
+                        val output = ByteArrayOutputStream()
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(4096)
+                            while (true) {
+                                val count = input.read(buf)
+                                if (count == -1) break
+                                if (output.size() + count > 64 * 1024) return null
+                                output.write(buf, 0, count)
+                            }
+                        }
+                        JSONObject(output.toString("UTF-8"))
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        conn?.disconnect()
                     }
-                    val code = conn.responseCode
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                    val output = ByteArrayOutputStream()
-                    conn.inputStream.use { input ->
-                        val buf = ByteArray(4096)
-                        while (true) {
-                            val count = input.read(buf)
-                            if (count == -1) break
-                            if (output.size() + count > 64 * 1024) throw IllegalStateException("پاسخ بیش از حد بزرگ است")
-                            output.write(buf, 0, count)
+                }
+
+                val appKey = onlineClient.getApiKey()
+                if (appKey.length >= 32) {
+                    val managed = runCatching {
+                        AdminPanelBridge(
+                            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+                            appKey
+                        ).messages()
+                    }.getOrNull()
+                    val item = managed?.firstOrNull()
+                    if (item != null) {
+                        val popup = JSONObject()
+                            .put("enabled", true)
+                            .put("id", item.id)
+                            .put("title", item.title)
+                            .put("message", item.body)
+                            .put("link", item.actionUrl)
+                            .put("intervalMinutes", 120)
+                        return@withContext JSONObject().put("popup", popup)
+                    }
+                }
+                val configuredBase = onlineClient.getServerUrl().trimEnd('/')
+                val messagesEndpoint = if (configuredBase.endsWith("/api/v1")) {
+                    "$configuredBase/mobile/messages"
+                } else {
+                    "$configuredBase/api/v1/mobile/messages"
+                }
+                val managed = requestJson(messagesEndpoint)
+                if (managed != null) {
+                    val items = managed.optJSONArray("items")
+                    if (items != null && items.length() > 0) {
+                        val item = items.optJSONObject(0)
+                        if (item != null) {
+                            val popup = JSONObject()
+                                .put("enabled", true)
+                                .put("id", item.optString("id", ""))
+                                .put("title", item.optString("title", ""))
+                                .put("message", item.optString("body", ""))
+                                .put("link", item.optString("action_url", ""))
+                                .put("intervalMinutes", 120)
+                            return@withContext JSONObject().put("popup", popup)
                         }
                     }
-                    JSONObject(output.toString("UTF-8"))
-                } catch (_: Exception) {
-                    null
-                } finally {
-                    conn?.disconnect()
                 }
+                requestJson(ADMIN_CONTENT_API)
             }
             isFetchingAdmin = false
             if (result != null) {

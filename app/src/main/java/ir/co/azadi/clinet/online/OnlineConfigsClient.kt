@@ -34,7 +34,8 @@ data class OnlineConfigItem(
     val approvedAt: String,
     val sourceName: String,
     val sourceIdentifier: String,
-    val contentHash: String = ""
+    val contentHash: String = "",
+    val categoryName: String = ""
 ) {
     val isCompatible: Boolean
         get() = runCatching { Config.build(rawConfig); true }.getOrDefault(false)
@@ -191,6 +192,17 @@ class OnlineConfigsClient(private val context: Context) {
         val baseUrl = normalizeBaseUrl(getServerUrl())
             ?: throw IllegalStateException("نشانی سرور API آنلاین تنظیم نشده است")
         val apiKey = getApiKey()
+        if (isAdminPanelBridgeBaseUrl(baseUrl)) {
+            return fetchAdminPanelCatalog(
+                baseUrl = baseUrl,
+                apiKey = apiKey,
+                protocol = protocol,
+                country = country,
+                source = source,
+                query = query,
+                incremental = incremental
+            )
+        }
         val isPhpPanel = isPhpPanelBaseUrl(baseUrl)
         val safeLimit = limit.coerceIn(1, 100)
         val isUnfiltered = protocol.isBlank() && country.isBlank() && source.isBlank() && query.isBlank()
@@ -306,9 +318,149 @@ class OnlineConfigsClient(private val context: Context) {
         )
     }
 
+
+    /**
+     * Reads the PHP 7.4 admin-panel API and converts its approved records into
+     * the same catalog model used by the existing server UI. Pagination is
+     * bounded, malformed links are skipped, and only Config.build()-valid
+     * entries reach the active catalog.
+     */
+    private fun fetchAdminPanelCatalog(
+        baseUrl: String,
+        apiKey: String,
+        protocol: String,
+        country: String,
+        source: String,
+        query: String,
+        incremental: Boolean
+    ): OnlineCatalogPayload {
+        val bridge = AdminPanelBridge(baseUrl, apiKey)
+        val managedConfigs = ArrayList<ManagedConfig>()
+        var offset = 0
+        while (offset < 4000) {
+            val page = bridge.configs(limit = 200, offset = offset)
+            managedConfigs.addAll(page)
+            if (page.size < 200) break
+            offset += 200
+        }
+
+        val now = System.currentTimeMillis()
+        val mapped = managedConfigs.mapNotNull { item ->
+            val raw = item.uri.trim()
+            if (raw.isBlank() || runCatching { Config.build(raw) }.isFailure) return@mapNotNull null
+            val detectedProtocol = raw.substringBefore("://", item.protocol).uppercase()
+            val safeName = ConfigCatalog.sanitizeBrandTerms(item.name.trim())
+            val displayName = when {
+                safeName.isBlank() -> ConfigCatalog.displayName(raw)
+                safeName.startsWith("Azadi", ignoreCase = true) -> safeName
+                else -> "AzadiClient • $safeName"
+            }
+            OnlineConfigItem(
+                id = item.id,
+                rawConfig = raw,
+                protocol = detectedProtocol,
+                name = displayName,
+                country = ConfigCatalog.detectCountryCode(displayName, raw).uppercase(),
+                host = item.host,
+                port = item.port,
+                updatedAt = "",
+                approvedAt = "",
+                sourceName = item.repository.ifBlank { "پنل مدیریت" },
+                sourceIdentifier = item.repository.ifBlank { "admin-panel" },
+                contentHash = sha256Hex(raw),
+                categoryName = item.category
+            )
+        }
+        val merged = deduplicateItems(mapped)
+        val visible = filterAndDeduplicate(
+            items = merged,
+            removedIds = getRemovedIds(),
+            protocol = protocol,
+            country = country,
+            source = source,
+            query = query
+        )
+        val repositories = bridge.repositories()
+        val sources = repositories.map { repo ->
+            OnlineSourceItem(
+                id = repo.id,
+                name = repo.name,
+                sourceType = repo.format,
+                identifier = repo.name,
+                approvedCount = repo.importedCount,
+                lastCheckedAt = repo.status
+            )
+        }
+        val oldIds = cachePrefs.getString("configs_json", null)
+            ?.let { runCatching { parseConfigsResponse(it).items.map { item -> item.id }.toSet() }.getOrNull() }
+            .orEmpty()
+        val newCount = if (incremental) merged.count { it.id !in oldIds } else merged.size
+        val highestId = merged.maxOfOrNull { it.id } ?: 0L
+        val status = OnlineSyncStatus(
+            workerEnabled = repositories.isNotEmpty(),
+            activeChannels = repositories.size,
+            approvedConfigs = merged.size,
+            totalConfigs = merged.size,
+            pendingConfigs = 0,
+            lastSyncedAt = "",
+            workerStatus = "admin-panel",
+            workerMessage = "داده‌ها از پنل مدیریت دریافت شدند"
+        )
+        cachePrefs.edit()
+            .putString("configs_json", serializeItemsToCacheJson(merged))
+            .putString("sources_json", JSONObject().put("ok", true).put("items", JSONArray().apply {
+                sources.forEach { item ->
+                    put(JSONObject()
+                        .put("id", item.id)
+                        .put("name", item.name)
+                        .put("format", item.sourceType)
+                        .put("repository", item.identifier)
+                        .put("imported_count", item.approvedCount)
+                        .put("last_status", item.lastCheckedAt))
+                }
+            }).toString())
+            .putLong("last_since_id", highestId)
+            .putLong("last_fetch_ms", now)
+            .putInt("last_http_status", 200)
+            .putString("sync_status_json", JSONObject().put("ok", true).toString())
+            .apply()
+
+        val (protocolFacets, countryFacets) = buildFacets(visible)
+        return OnlineCatalogPayload(
+            items = visible,
+            total = merged.size,
+            sources = sources,
+            protocols = protocolFacets,
+            countries = countryFacets,
+            syncStatus = status,
+            fetchedAtMillis = now,
+            fromCache = false,
+            lastSinceId = highestId,
+            lastHttpStatus = 200,
+            incrementalAdded = newCount
+        )
+    }
+
     fun checkServerStatusOnly(): Result<OnlineSyncStatus> {
         val baseUrl = normalizeBaseUrl(getServerUrl())
             ?: return Result.failure(IllegalStateException("نشانی سرور API آنلاین تنظیم نشده است"))
+        if (isAdminPanelBridgeBaseUrl(baseUrl)) {
+            return runCatching {
+                val bridge = AdminPanelBridge(baseUrl, getApiKey())
+                val repos = bridge.repositories()
+                val configs = bridge.configs(limit = 200, offset = 0)
+                OnlineSyncStatus(
+                    workerEnabled = repos.isNotEmpty(),
+                    activeChannels = repos.size,
+                    approvedConfigs = configs.size,
+                    totalConfigs = configs.size,
+                    pendingConfigs = 0,
+                    lastSyncedAt = "",
+                    workerStatus = "admin-panel",
+                    workerMessage = "وضعیت اتصال پنل مدیریت دریافت شد"
+                )
+            }
+        }
         val isPhpPanel = isPhpPanelBaseUrl(baseUrl)
         val statusUrl = if (isPhpPanel) buildPhpEndpointUrl(baseUrl, "status.php") else "$baseUrl/api/v1/sync/status"
         return runCatching {
@@ -321,6 +473,11 @@ class OnlineConfigsClient(private val context: Context) {
     fun triggerServerSyncRefresh(): Result<String> {
         val baseUrl = normalizeBaseUrl(getServerUrl())
             ?: return Result.failure(IllegalStateException("نشانی سرور API آنلاین تنظیم نشده است"))
+        if (isAdminPanelBridgeBaseUrl(baseUrl)) {
+            return checkServerStatusOnly().map { status ->
+                "اتصال پنل مدیریت برقرار است · ${status.approvedConfigs} کانفیگ در صفحه اول. بروزرسانی مخزن‌ها از پنل یا ربات تلگرام انجام می‌شود."
+            }
+        }
         if (isPhpPanelBaseUrl(baseUrl)) {
             return checkServerStatusOnly().map { status ->
                 "وضعیت پنل بررسی شد · ${status.approvedConfigs} کانفیگ تاییدشده (وضعیت کارگر: ${status.workerStatus.ifBlank { "فعال" }})"
@@ -442,12 +599,17 @@ class OnlineConfigsClient(private val context: Context) {
     )
 
     companion object {
-        const val DEFAULT_PANEL_API_BASE_URL = "https://hajirobot.ir/azadivpn/public/api/v1"
+        const val DEFAULT_PANEL_API_BASE_URL = "https://hajirobot.ir/admin-panel-php74/mobile-api.php"
         private const val KEYSTORE_ALIAS = "azadi_api_key_aes_v1"
 
         private val SCHEME_REGEX = Regex(
             "(?i)(vless|vmess|trojan|socks5|socks|masque|aether|chain|ss)://"
         )
+
+        fun isAdminPanelBridgeBaseUrl(baseUrl: String): Boolean {
+            val lower = baseUrl.lowercase()
+            return lower.endsWith("/mobile-api.php") || lower.contains("/admin-panel-php74/")
+        }
 
         fun isPhpPanelBaseUrl(baseUrl: String): Boolean {
             val lower = baseUrl.lowercase()
@@ -647,7 +809,8 @@ class OnlineConfigsClient(private val context: Context) {
                             approvedAt = approvedAt,
                             sourceName = sourceTitle,
                             sourceIdentifier = sourceIdent,
-                            contentHash = hash
+                            contentHash = hash,
+                            categoryName = optNullableString(obj, "category_name")
                         )
                     )
                 }

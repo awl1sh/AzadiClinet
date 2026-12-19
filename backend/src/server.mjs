@@ -5,6 +5,8 @@ import { openDatabase } from './db.mjs';
 import { TokenBucketRateLimiter, createRateLimitMiddleware } from './rateLimiter.mjs';
 import { handleApiV1 } from './apiV1.mjs';
 import { handleAdminRoutes } from './adminRoutes.mjs';
+import { handleManagementRoutes } from './managementRoutes.mjs';
+import { enqueueDueRepositories, refreshRepository } from './repositoryManager.mjs';
 
 function readFormBody(req) {
   return new Promise((resolve, reject) => {
@@ -36,9 +38,27 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
   });
   const rateLimitMiddleware = createRateLimitMiddleware(rateLimiter);
 
+  let repositoryRefreshRunning = false;
+  const repositoryTimer = setInterval(async () => {
+    if (repositoryRefreshRunning) return;
+    repositoryRefreshRunning = true;
+    try {
+      for (const id of enqueueDueRepositories(db)) {
+        try { await refreshRepository(db, id); }
+        catch (error) {
+          db.prepare("UPDATE config_repositories SET last_status='error', last_error=? WHERE id=?")
+            .run(String(error?.message || error).slice(0, 400), id);
+        }
+      }
+    } finally { repositoryRefreshRunning = false; }
+  }, 60_000);
+  repositoryTimer.unref?.();
+
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const managed = await handleManagementRoutes(req, res, url, db, readFormBody);
+      if (managed !== false) return;
       if (url.pathname.startsWith('/api/v1/')) {
         handleApiV1(req, res, url, db, rateLimitMiddleware);
         return;
@@ -61,6 +81,7 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
   });
 
   server.on('close', () => {
+    clearInterval(repositoryTimer);
     rateLimiter.dispose();
     try { db.close(); } catch {}
   });
