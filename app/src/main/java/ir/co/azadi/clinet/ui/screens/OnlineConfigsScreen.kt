@@ -511,6 +511,13 @@ private fun OnlineConfigCard(
                 background = AzadiColors.PastelPurple,
                 foreground = AzadiColors.SoftPurple
             )
+            if (item.categoryName.isNotBlank()) {
+                GlassPill(
+                    text = item.categoryName,
+                    background = AzadiColors.PastelCyan,
+                    foreground = AzadiColors.SkyBlue
+                )
+            }
             if (item.sourceName.isNotBlank() || item.sourceIdentifier.isNotBlank()) {
                 GlassPill(
                     text = item.sourceName.ifBlank { item.sourceIdentifier },

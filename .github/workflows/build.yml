@@ -13,6 +13,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Validate backend syntax and database migrations
+        run: |
+          set -euo pipefail
+          node --check backend/src/repositoryManager.mjs
+          node --check backend/src/managementRoutes.mjs
+          node --check backend/src/server.mjs
+          DATABASE_PATH="$RUNNER_TEMP/azadi-migration-test.sqlite" node database/migrate.mjs
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
