@@ -48,7 +48,7 @@ class AdminPanelBridge(
 ) {
     private fun get(type: String, limit: Int = 100): JSONObject {
         require(endpoint.startsWith("https://", ignoreCase = true)) { "Admin API must use HTTPS" }
-        require(apiKey.length >= 16) { "Admin API key is not configured" }
+        require(apiKey.length >= 32) { "Admin API key is not configured" }
         val separator = if (endpoint.contains("?")) "&" else "?"
         val url = URL(endpoint + separator + "type=" + type +
             if (type == "configs") "&limit=" + limit.coerceIn(1, 200) else "")
