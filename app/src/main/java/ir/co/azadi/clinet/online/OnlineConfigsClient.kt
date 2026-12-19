@@ -402,7 +402,7 @@ class OnlineConfigsClient(private val context: Context) {
             approvedConfigs = merged.size,
             totalConfigs = merged.size,
             pendingConfigs = 0,
-            lastSyncedAt = now.toString(),
+            lastSyncedAt = "",
             workerStatus = "admin-panel",
             workerMessage = "داده‌ها از پنل مدیریت دریافت شدند"
         )
@@ -455,7 +455,7 @@ class OnlineConfigsClient(private val context: Context) {
                     approvedConfigs = configs.size,
                     totalConfigs = configs.size,
                     pendingConfigs = 0,
-                    lastSyncedAt = System.currentTimeMillis().toString(),
+                    lastSyncedAt = "",
                     workerStatus = "admin-panel",
                     workerMessage = "وضعیت اتصال پنل مدیریت دریافت شد"
                 )
