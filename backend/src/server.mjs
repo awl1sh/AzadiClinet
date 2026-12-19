@@ -5,6 +5,7 @@ import { openDatabase } from './db.mjs';
 import { TokenBucketRateLimiter, createRateLimitMiddleware } from './rateLimiter.mjs';
 import { handleApiV1 } from './apiV1.mjs';
 import { handleAdminRoutes } from './adminRoutes.mjs';
+import { handleManagementRoutes } from './managementRoutes.mjs';
 
 function readFormBody(req) {
   return new Promise((resolve, reject) => {
@@ -39,6 +40,8 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const managed = await handleManagementRoutes(req, res, url, db, readFormBody);
+      if (managed !== false) return;
       if (url.pathname.startsWith('/api/v1/')) {
         handleApiV1(req, res, url, db, rateLimitMiddleware);
         return;
