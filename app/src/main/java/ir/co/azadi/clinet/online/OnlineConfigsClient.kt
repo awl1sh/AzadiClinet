@@ -444,6 +444,23 @@ class OnlineConfigsClient(private val context: Context) {
     fun checkServerStatusOnly(): Result<OnlineSyncStatus> {
         val baseUrl = normalizeBaseUrl(getServerUrl())
             ?: return Result.failure(IllegalStateException("نشانی سرور API آنلاین تنظیم نشده است"))
+        if (isAdminPanelBridgeBaseUrl(baseUrl)) {
+            return runCatching {
+                val bridge = AdminPanelBridge(baseUrl, getApiKey())
+                val repos = bridge.repositories()
+                val configs = bridge.configs(limit = 200, offset = 0)
+                OnlineSyncStatus(
+                    workerEnabled = repos.isNotEmpty(),
+                    activeChannels = repos.size,
+                    approvedConfigs = configs.size,
+                    totalConfigs = configs.size,
+                    pendingConfigs = 0,
+                    lastSyncedAt = System.currentTimeMillis().toString(),
+                    workerStatus = "admin-panel",
+                    workerMessage = "وضعیت اتصال پنل مدیریت دریافت شد"
+                )
+            }
+        }
         val isPhpPanel = isPhpPanelBaseUrl(baseUrl)
         val statusUrl = if (isPhpPanel) buildPhpEndpointUrl(baseUrl, "status.php") else "$baseUrl/api/v1/sync/status"
         return runCatching {
@@ -456,6 +473,11 @@ class OnlineConfigsClient(private val context: Context) {
     fun triggerServerSyncRefresh(): Result<String> {
         val baseUrl = normalizeBaseUrl(getServerUrl())
             ?: return Result.failure(IllegalStateException("نشانی سرور API آنلاین تنظیم نشده است"))
+        if (isAdminPanelBridgeBaseUrl(baseUrl)) {
+            return checkServerStatusOnly().map { status ->
+                "اتصال پنل مدیریت برقرار است · ${status.approvedConfigs} کانفیگ در صفحه اول. بروزرسانی مخزن‌ها از پنل یا ربات تلگرام انجام می‌شود."
+            }
+        }
         if (isPhpPanelBaseUrl(baseUrl)) {
             return checkServerStatusOnly().map { status ->
                 "وضعیت پنل بررسی شد · ${status.approvedConfigs} کانفیگ تاییدشده (وضعیت کارگر: ${status.workerStatus.ifBlank { "فعال" }})"
