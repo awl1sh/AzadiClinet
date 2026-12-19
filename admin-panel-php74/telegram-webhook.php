@@ -54,14 +54,14 @@ try {
         }, $rows)) : 'مخزنی ثبت نشده است.';
     } elseif ($command === '/pending') {
         $rows = $db->query("SELECT id,name,protocol,server_host,server_port FROM configs WHERE status='pending' AND is_active=1 ORDER BY id DESC LIMIT 20")->fetchAll();
-        $reply = $rows ? "کانفیگ‌های منتظر تأیید (حداکثر ۲۰ مورد):\\n" . implode("\\n", array_map(static function ($r) {
+        $reply = $rows ? "کانفیگ‌های منتظر تأیید (حداکثر ۲۰ مورد):\n" . implode("\n", array_map(static function ($r) {
             return '#' . $r['id'] . ' ' . $r['name'] . ' · ' . strtoupper($r['protocol']) . ' · ' . $r['server_host'] . ':' . $r['server_port'];
         }, $rows)) : 'کانفیگ منتظر تأییدی وجود ندارد.';
     } elseif (preg_match('/^\\/config\\s+(\\d+)$/i', $command, $m)) {
         $q = $db->prepare('SELECT id,name,protocol,server_host,server_port,status,config_uri FROM configs WHERE id=? LIMIT 1');
         $q->execute([(int)$m[1]]);
         $item = $q->fetch();
-        $reply = $item ? '#' . $item['id'] . ' ' . $item['name'] . "\\n" . strtoupper($item['protocol']) . ' · ' . $item['server_host'] . ':' . $item['server_port'] . "\\nوضعیت: " . $item['status'] . "\\n" . $item['config_uri'] : 'کانفیگ پیدا نشد.';
+        $reply = $item ? '#' . $item['id'] . ' ' . $item['name'] . "\n" . strtoupper($item['protocol']) . ' · ' . $item['server_host'] . ':' . $item['server_port'] . "\nوضعیت: " . $item['status'] . "\n" . $item['config_uri'] : 'کانفیگ پیدا نشد.';
     } elseif (preg_match('/^\\/repo\\s+(\\d+)\\s+(pause|resume)$/i', $command, $m)) {
         $active = strtolower($m[2]) === 'resume' ? 1 : 0;
         $q = $db->prepare('UPDATE repositories SET is_active=? WHERE id=?');
