@@ -79,6 +79,9 @@ function layout(title, body, adminUser) {
       <a class="btn alt" href="/admin/channels">کانال‌های تلگرام</a>
       <a class="btn alt" href="/admin/configs">مدیریت کانفیگ‌ها</a>
       <a class="btn alt" href="/admin/worker">وضعیت Worker و لاگ‌ها</a>
+      <a class="btn alt" href="/admin/repositories">مخزن‌ها و ساب‌لینک‌ها</a>
+      <a class="btn alt" href="/admin/categories">دسته‌بندی کانفیگ</a>
+      <a class="btn alt" href="/admin/messages">پیام‌ها و تبلیغات اپ</a>
       <form method="post" action="/admin/logout" style="display:inline"><button class="red" type="submit">خروج</button></form>
     </div>` : ''}
   </div>
