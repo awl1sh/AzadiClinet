@@ -34,7 +34,8 @@ data class OnlineConfigItem(
     val approvedAt: String,
     val sourceName: String,
     val sourceIdentifier: String,
-    val contentHash: String = ""
+    val contentHash: String = "",
+    val categoryName: String = ""
 ) {
     val isCompatible: Boolean
         get() = runCatching { Config.build(rawConfig); true }.getOrDefault(false)
@@ -647,7 +648,8 @@ class OnlineConfigsClient(private val context: Context) {
                             approvedAt = approvedAt,
                             sourceName = sourceTitle,
                             sourceIdentifier = sourceIdent,
-                            contentHash = hash
+                            contentHash = hash,
+                            categoryName = optNullableString(obj, "category_name")
                         )
                     )
                 }
