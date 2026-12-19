@@ -40,7 +40,7 @@ if (!$chat || !in_array($uid, $admins, true)) { http_response_code(200); exit('o
 $reply = 'دستور ناشناخته است. /help';
 try {
     if ($command === '/start' || $command === '/help') {
-        $reply = "مدیریت AzadiClient\n/stats آمار کلی\n/repos فهرست مخزن‌ها\n/refresh بروزرسانی همه مخزن‌ها\n/repo ID بروزرسانی یک مخزن\n/approve ID تأیید کانفیگ\n/reject ID رد کانفیگ\n/maintenance on|off حالت تعمیرات\n/broadcast متن انتشار پیام در اپ";
+        $reply = "مدیریت AzadiClient\n/stats آمار کلی\n/repos فهرست مخزن‌ها\n/refresh بروزرسانی همه مخزن‌ها\n/repo ID بروزرسانی یک مخزن\n/approve ID تأیید کانفیگ\n/reject ID رد کانفیگ\n/maintenance on|off حالت تعمیرات\n/pending کانفیگ‌های منتظر تأیید\n/repo ID pause|resume توقف/فعال‌سازی مخزن\n/config ID نمایش جزئیات کانفیگ\n/broadcast متن انتشار پیام در اپ";
     } elseif ($command === '/stats') {
         $configs = (int)$db->query("SELECT COUNT(*) FROM configs WHERE status='approved' AND is_active=1")->fetchColumn();
         $pending = (int)$db->query("SELECT COUNT(*) FROM configs WHERE status='pending'")->fetchColumn();
@@ -52,6 +52,21 @@ try {
         $reply = $rows ? implode("\n", array_map(static function ($r) {
             return '#' . $r['id'] . ' ' . $r['name'] . ' | ' . ($r['is_active'] ? 'فعال' : 'خاموش') . ' | ' . $r['last_status'] . ' | ' . $r['imported_count'];
         }, $rows)) : 'مخزنی ثبت نشده است.';
+    } elseif ($command === '/pending') {
+        $rows = $db->query("SELECT id,name,protocol,server_host,server_port FROM configs WHERE status='pending' AND is_active=1 ORDER BY id DESC LIMIT 20")->fetchAll();
+        $reply = $rows ? "کانفیگ‌های منتظر تأیید (حداکثر ۲۰ مورد):\\n" . implode("\\n", array_map(static function ($r) {
+            return '#' . $r['id'] . ' ' . $r['name'] . ' · ' . strtoupper($r['protocol']) . ' · ' . $r['server_host'] . ':' . $r['server_port'];
+        }, $rows)) : 'کانفیگ منتظر تأییدی وجود ندارد.';
+    } elseif (preg_match('/^\\/config\\s+(\\d+)$/i', $command, $m)) {
+        $q = $db->prepare('SELECT id,name,protocol,server_host,server_port,status,config_uri FROM configs WHERE id=? LIMIT 1');
+        $q->execute([(int)$m[1]]);
+        $item = $q->fetch();
+        $reply = $item ? '#' . $item['id'] . ' ' . $item['name'] . "\\n" . strtoupper($item['protocol']) . ' · ' . $item['server_host'] . ':' . $item['server_port'] . "\\nوضعیت: " . $item['status'] . "\\n" . $item['config_uri'] : 'کانفیگ پیدا نشد.';
+    } elseif (preg_match('/^\\/repo\\s+(\\d+)\\s+(pause|resume)$/i', $command, $m)) {
+        $active = strtolower($m[2]) === 'resume' ? 1 : 0;
+        $q = $db->prepare('UPDATE repositories SET is_active=? WHERE id=?');
+        $q->execute([$active, (int)$m[1]]);
+        $reply = $q->rowCount() ? ($active ? 'مخزن فعال شد.' : 'مخزن متوقف شد.') : 'مخزن پیدا نشد یا تغییری نداشت.';
     } elseif ($command === '/refresh') {
         $n = $db->exec("UPDATE repositories SET last_status='queued',last_error='درخواست از ربات تلگرام' WHERE is_active=1");
         $reply = "درخواست بروزرسانی $n مخزن ثبت شد. اجرای کار به Cron Worker وابسته است.";
