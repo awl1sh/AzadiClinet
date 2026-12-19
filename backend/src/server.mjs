@@ -81,6 +81,7 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
   });
 
   server.on('close', () => {
+    clearInterval(repositoryTimer);
     rateLimiter.dispose();
     try { db.close(); } catch {}
   });
