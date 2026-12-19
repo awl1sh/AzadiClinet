@@ -46,7 +46,7 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
       for (const id of enqueueDueRepositories(db)) {
         try { await refreshRepository(db, id); }
         catch (error) {
-          db.prepare(\"UPDATE config_repositories SET last_status='error', last_error=? WHERE id=?\")
+          db.prepare("UPDATE config_repositories SET last_status='error', last_error=? WHERE id=?")
             .run(String(error?.message || error).slice(0, 400), id);
         }
       }
