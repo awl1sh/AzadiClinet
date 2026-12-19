@@ -599,7 +599,7 @@ class OnlineConfigsClient(private val context: Context) {
     )
 
     companion object {
-        const val DEFAULT_PANEL_API_BASE_URL = "https://hajirobot.ir/azadivpn/public/api/v1"
+        const val DEFAULT_PANEL_API_BASE_URL = "https://hajirobot.ir/admin-panel-php74/mobile-api.php"
         private const val KEYSTORE_ALIAS = "azadi_api_key_aes_v1"
 
         private val SCHEME_REGEX = Regex(
