@@ -16,12 +16,12 @@ Repository Cron -> همان MySQL
    https://YOUR-DOMAIN/admin-panel-php74/telegram-webhook.php
 5. worker را با Cron هر ۵ دقیقه اجرا کنید:
    php /home/ACCOUNT/path/admin-panel-php74/cron/repository-worker.php
-6. در اپ، در بخش تنظیمات اتصال آنلاین، کلید API را دقیقاً برابر مقدار app_key در config.php وارد کنید (حداقل ۳۲ کاراکتر). اپ AzadiClient از همین کلید برای هدر X-App-Key استفاده می‌کند و کانفیگ‌های تأییدشده را هنگام تازه‌سازی فهرست سرورها به کاتالوگ محلی وارد می‌کند. این کلید در APK قابل استخراج است؛ برای انتشار عمومی بهتر است احراز هویت نصب/کاربر و محدودیت نرخ روی API اضافه شود.
+6. در اپ، در بخش تنظیمات اتصال آنلاین، نشانی API را دقیقاً روی `https://YOUR-DOMAIN/admin-panel-php74/mobile-api.php` قرار دهید و کلید API را برابر مقدار `app_key` در `config.php` وارد کنید (حداقل ۳۲ کاراکتر). اپ AzadiClient در این حالت مستقیماً API پنل PHP را می‌خواند، مخزن‌ها را به‌عنوان منبع نمایش می‌دهد و کانفیگ‌های تأییدشده را پس از اعتبارسنجی محلی به فهرست سرورها اضافه می‌کند. فهرست کانفیگ‌ها با صفحه‌بندی ۲۰۰تایی خوانده می‌شود. این کلید در APK قابل استخراج است؛ برای انتشار عمومی بهتر است احراز هویت نصب/کاربر و محدودیت نرخ روی API اضافه شود.
 
 Android از HTTPS و هدر X-App-Key استفاده کند:
    GET /admin-panel-php74/mobile-api.php?type=messages
    GET /admin-panel-php74/mobile-api.php?type=repositories
-   GET /admin-panel-php74/mobile-api.php?type=configs&limit=100
+   GET /admin-panel-php74/mobile-api.php?type=configs&limit=200&offset=0
 
 ## امنیت و محدودیت
 - app_key تعبیه‌شده در APK راز امنی نیست؛ APK قابل مهندسی معکوس است. برای اپ عمومی، داده‌های حساس را پشت احراز هویت کاربر، محدودیت نرخ و امضای درخواست قرار دهید.
