@@ -46,12 +46,12 @@ class AdminPanelBridge(
     private val endpoint: String,
     private val apiKey: String
 ) {
-    private fun get(type: String, limit: Int = 100): JSONObject {
+    private fun get(type: String, limit: Int = 100, offset: Int = 0): JSONObject {
         require(endpoint.startsWith("https://", ignoreCase = true)) { "Admin API must use HTTPS" }
         require(apiKey.length >= 32) { "Admin API key is not configured" }
         val separator = if (endpoint.contains("?")) "&" else "?"
         val url = URL(endpoint + separator + "type=" + type +
-            if (type == "configs") "&limit=" + limit.coerceIn(1, 200) else "")
+            if (type == "configs") "&limit=" + limit.coerceIn(1, 200) + "&offset=" + offset.coerceIn(0, 100000) else "")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 7000
@@ -101,8 +101,8 @@ class AdminPanelBridge(
         }
     }
 
-    fun configs(limit: Int = 100): List<ManagedConfig> {
-        val items = get("configs", limit).optJSONArray("items") ?: JSONArray()
+    fun configs(limit: Int = 100, offset: Int = 0): List<ManagedConfig> {
+        val items = get("configs", limit, offset).optJSONArray("items") ?: JSONArray()
         return buildList {
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
