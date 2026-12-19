@@ -3,6 +3,7 @@
 ## معماری
 Telegram Bot -> telegram-webhook.php -> MySQL <- index.php (Admin)
 Android -> mobile-api.php -> همان MySQL
+Android catalogue <- کانفیگ‌های تأییدشده و دسته‌بندی‌شده از mobile-api.php
 Repository Cron -> همان MySQL
 
 توکن ربات فقط روی سرور در config.php نگهداری شود؛ هرگز داخل APK قرار نگیرد.
@@ -15,7 +16,9 @@ Repository Cron -> همان MySQL
    https://YOUR-DOMAIN/admin-panel-php74/telegram-webhook.php
 5. worker را با Cron هر ۵ دقیقه اجرا کنید:
    php /home/ACCOUNT/path/admin-panel-php74/cron/repository-worker.php
-6. Android از HTTPS و هدر X-App-Key استفاده کند:
+6. در اپ، در بخش تنظیمات اتصال آنلاین، کلید API را دقیقاً برابر مقدار app_key در config.php وارد کنید (حداقل ۳۲ کاراکتر). اپ AzadiClient از همین کلید برای هدر X-App-Key استفاده می‌کند و کانفیگ‌های تأییدشده را هنگام تازه‌سازی فهرست سرورها به کاتالوگ محلی وارد می‌کند. این کلید در APK قابل استخراج است؛ برای انتشار عمومی بهتر است احراز هویت نصب/کاربر و محدودیت نرخ روی API اضافه شود.
+
+Android از HTTPS و هدر X-App-Key استفاده کند:
    GET /admin-panel-php74/mobile-api.php?type=messages
    GET /admin-panel-php74/mobile-api.php?type=repositories
    GET /admin-panel-php74/mobile-api.php?type=configs&limit=100
@@ -25,4 +28,5 @@ Repository Cron -> همان MySQL
 - worker باید فقط از URLهای HTTPS عمومی داده بگیرد؛ DNS rebinding و محدودیت‌های هاست را در محیط عملیاتی تست کنید.
 - فقط شناسه‌های telegram_admin_ids اجازه اجرای دستورات ربات را دارند.
 - این API پولینگ/خواندن داده است و Push Notification پس‌زمینه نیست؛ برای Push واقعی باید FCM و کلیدهای سرور اضافه شود.
+- مخزن‌ها و کانفیگ‌ها در اپ از همان دیتابیس مشترک خوانده می‌شوند؛ کانفیگ‌ها فقط وقتی از پنل/ربات تأیید شده و فعال باشند به API داده می‌شوند. تست دسترسی TCP/VPN روی خود دستگاه انجام می‌شود؛ ثبت شدن کانفیگ به‌تنهایی تضمین‌کننده آنلاین بودن سرور نیست.
 - قبل از استفاده عمومی در staging تست کنید.
