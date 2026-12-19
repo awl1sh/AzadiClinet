@@ -1586,7 +1586,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val appKey = onlineClient.getApiKey()
-                if (appKey.length >= 16) {
+                if (appKey.length >= 32) {
                     val managed = runCatching {
                         AdminPanelBridge(
                             "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
