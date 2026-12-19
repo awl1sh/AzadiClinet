@@ -6,6 +6,7 @@ import { TokenBucketRateLimiter, createRateLimitMiddleware } from './rateLimiter
 import { handleApiV1 } from './apiV1.mjs';
 import { handleAdminRoutes } from './adminRoutes.mjs';
 import { handleManagementRoutes } from './managementRoutes.mjs';
+import { enqueueDueRepositories, refreshRepository } from './repositoryManager.mjs';
 
 function readFormBody(req) {
   return new Promise((resolve, reject) => {
@@ -36,6 +37,22 @@ export function createServer({ dbPath, rateLimitWindowMs, rateLimitCapacity } = 
     defaultCapacity: rateLimitCapacity ?? Number(process.env.API_DEFAULT_RATE_LIMIT || 120)
   });
   const rateLimitMiddleware = createRateLimitMiddleware(rateLimiter);
+
+  let repositoryRefreshRunning = false;
+  const repositoryTimer = setInterval(async () => {
+    if (repositoryRefreshRunning) return;
+    repositoryRefreshRunning = true;
+    try {
+      for (const id of enqueueDueRepositories(db)) {
+        try { await refreshRepository(db, id); }
+        catch (error) {
+          db.prepare(\"UPDATE config_repositories SET last_status='error', last_error=? WHERE id=?\")
+            .run(String(error?.message || error).slice(0, 400), id);
+        }
+      }
+    } finally { repositoryRefreshRunning = false; }
+  }, 60_000);
+  repositoryTimer.unref?.();
 
   const server = http.createServer(async (req, res) => {
     try {
