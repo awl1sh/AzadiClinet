@@ -1,11 +1,13 @@
 package ir.co.azadi.clinet.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 
 @Composable
 fun ApplyAimobixPalette() {
     val base = paletteForPreset(AzadiThemePreset.OCEAN_GLASS)
+    SideEffect {
     AzadiColors.applyPalette(
         base.copy(
             isDark = true,
@@ -40,4 +42,5 @@ fun ApplyAimobixPalette() {
             textMuted = Color(0xFF858A98)
         )
     )
+    }
 }
