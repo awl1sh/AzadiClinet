@@ -100,7 +100,7 @@ import ir.co.azadi.clinet.ui.screens.CinematicEntranceOverlay
 import ir.co.azadi.clinet.ui.screens.ConnectionStatsScreen
 import ir.co.azadi.clinet.ui.screens.FirefoxVpnScreen
 import ir.co.azadi.clinet.ui.screens.FirstLaunchConsentScreen
-import ir.co.azadi.clinet.ui.screens.HomeScreen
+import ir.co.azadi.clinet.ui.screens.AimoHomeScreen
 import ir.co.azadi.clinet.ui.screens.ManualConfigScreen
 import ir.co.azadi.clinet.ui.screens.NetworkDiagnosticsScreen
 import ir.co.azadi.clinet.ui.screens.OnlineConfigsScreen
@@ -110,6 +110,7 @@ import ir.co.azadi.clinet.ui.screens.TvDashboardScreen
 import ir.co.azadi.clinet.ui.screens.UpdateScreen
 import ir.co.azadi.clinet.ui.theme.AzadiColors
 import ir.co.azadi.clinet.ui.theme.AzadiTheme
+import ir.co.azadi.clinet.ui.theme.ApplyAimobixPalette
 import ir.co.azadi.clinet.update.InstallSourceDetector
 import kotlinx.coroutines.launch
 
@@ -191,6 +192,7 @@ fun AzadiApp(
             LocalLayoutDirection provides localizedDirection,
             LocalAppStrings provides localizedStrings
         ) {
+            ApplyAimobixPalette()
             val strings = LocalAppStrings.current
 
             val isTelevision = remember(activity) {
@@ -291,7 +293,7 @@ fun AzadiApp(
                                                 ) {
                                                     Image(
                                                         painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                                        contentDescription = "AzadiClient logo",
+                                                        contentDescription = "AzadiClinet logo",
                                                         modifier = Modifier.size(46.dp)
                                                     )
                                                 }
@@ -458,7 +460,7 @@ fun AzadiApp(
                                         .padding(innerPadding)
                                 ) {
                                     when (currentRoute) {
-                                        AzadiRoute.HOME -> HomeScreen(
+                                        AzadiRoute.HOME -> AimoHomeScreen(
                                             uiState = uiState,
                                             updateState = updateState,
                                             onToggleConnection = {
