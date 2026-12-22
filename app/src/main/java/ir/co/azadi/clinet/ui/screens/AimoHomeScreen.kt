@@ -20,13 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.GitHub
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Telegram
-import androidx.compose.material.icons.rounded.YouTube
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -81,9 +81,9 @@ fun AimoHomeScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                SocialOrb(Icons.Rounded.GitHub, Color(0xFF8C91A6)) { onOpenSupport() }
-                SocialOrb(Icons.Rounded.Telegram, Color(0xFF36A9E8)) { onOpenSupport() }
-                SocialOrb(Icons.Rounded.YouTube, Color(0xFFE94B64)) { onOpenUpdate() }
+                SocialOrb(Icons.Rounded.Code, Color(0xFF8C91A6)) { onOpenSupport() }
+                SocialOrb(Icons.Rounded.Send, Color(0xFF36A9E8)) { onOpenSupport() }
+                SocialOrb(Icons.Rounded.PlayArrow, Color(0xFFE94B64)) { onOpenUpdate() }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("AzadiClinet", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), color = Color(0xFFFFD36A))
@@ -204,7 +204,7 @@ fun AimoHomeScreen(
 
 @Composable
 private fun SocialOrb(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = Color(0x99353A49), border = BorderStroke(1.dp, Color(0x667F8999))) {
+    Surface(modifier = Modifier.clickable(onClick = onClick), shape = CircleShape, color = Color(0x99353A49), border = BorderStroke(1.dp, Color(0x667F8999))) {
         Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp)) }
     }
 }
