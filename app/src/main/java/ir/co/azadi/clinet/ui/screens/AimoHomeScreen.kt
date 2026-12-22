@@ -3,6 +3,7 @@ package ir.co.azadi.clinet.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import ir.co.azadi.clinet.R
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +102,7 @@ fun AimoHomeScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.size(190.dp).clip(CircleShape).background(Color(0x223EC8A0)), contentAlignment = Alignment.Center) {
-                    Text("A", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black), color = Color(0xFFFFC43D))
+                    Image(painter = painterResource(R.drawable.ic_launcher_foreground), contentDescription = "نشان AzadiClinet", modifier = Modifier.size(158.dp))
                 }
             }
         }
