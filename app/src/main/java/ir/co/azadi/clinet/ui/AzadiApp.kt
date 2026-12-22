@@ -100,7 +100,7 @@ import ir.co.azadi.clinet.ui.screens.CinematicEntranceOverlay
 import ir.co.azadi.clinet.ui.screens.ConnectionStatsScreen
 import ir.co.azadi.clinet.ui.screens.FirefoxVpnScreen
 import ir.co.azadi.clinet.ui.screens.FirstLaunchConsentScreen
-import ir.co.azadi.clinet.ui.screens.HomeScreen
+import ir.co.azadi.clinet.ui.screens.AimoHomeScreen
 import ir.co.azadi.clinet.ui.screens.ManualConfigScreen
 import ir.co.azadi.clinet.ui.screens.NetworkDiagnosticsScreen
 import ir.co.azadi.clinet.ui.screens.OnlineConfigsScreen
@@ -110,6 +110,7 @@ import ir.co.azadi.clinet.ui.screens.TvDashboardScreen
 import ir.co.azadi.clinet.ui.screens.UpdateScreen
 import ir.co.azadi.clinet.ui.theme.AzadiColors
 import ir.co.azadi.clinet.ui.theme.AzadiTheme
+import ir.co.azadi.clinet.ui.theme.ApplyAimobixPalette
 import ir.co.azadi.clinet.update.InstallSourceDetector
 import kotlinx.coroutines.launch
 
@@ -191,6 +192,7 @@ fun AzadiApp(
             LocalLayoutDirection provides localizedDirection,
             LocalAppStrings provides localizedStrings
         ) {
+            ApplyAimobixPalette()
             val strings = LocalAppStrings.current
 
             val isTelevision = remember(activity) {
@@ -291,7 +293,7 @@ fun AzadiApp(
                                                 ) {
                                                     Image(
                                                         painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                                        contentDescription = "AzadiClient logo",
+                                                        contentDescription = "AzadiClinet logo",
                                                         modifier = Modifier.size(46.dp)
                                                     )
                                                 }
@@ -442,6 +444,26 @@ fun AzadiApp(
                             Scaffold(
                                 containerColor = Color.Transparent,
                                 snackbarHost = { SnackbarHost(snackbarHostState) },
+                                bottomBar = {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 7.dp).navigationBarsPadding(),
+                                        shape = RoundedCornerShape(34.dp),
+                                        color = AzadiColors.GlassSurfaceStrong,
+                                        border = BorderStroke(1.dp, AzadiColors.GlassBorderBlue),
+                                        shadowElevation = 12.dp
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AzadiBottomItem("تنظیمات", Icons.Rounded.Settings, currentRoute == AzadiRoute.SETTINGS) { currentRoute = AzadiRoute.SETTINGS }
+                                            AzadiBottomItem("آمار", Icons.Rounded.DataUsage, currentRoute == AzadiRoute.STATS) { currentRoute = AzadiRoute.STATS }
+                                            AzadiBottomItem("سرورها", Icons.Rounded.Dns, currentRoute == AzadiRoute.SERVERS) { currentRoute = AzadiRoute.SERVERS }
+                                            AzadiBottomItem("خانه", Icons.Rounded.Home, currentRoute == AzadiRoute.HOME) { currentRoute = AzadiRoute.HOME }
+                                        }
+                                    }
+                                },
                                 topBar = {
                                     GlassTopBar(
                                         title = currentRoute.title(strings),
@@ -458,7 +480,7 @@ fun AzadiApp(
                                         .padding(innerPadding)
                                 ) {
                                     when (currentRoute) {
-                                        AzadiRoute.HOME -> HomeScreen(
+                                        AzadiRoute.HOME -> AimoHomeScreen(
                                             uiState = uiState,
                                             updateState = updateState,
                                             onToggleConnection = {
@@ -813,6 +835,31 @@ fun AzadiApp(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AzadiBottomItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(28.dp),
+        color = if (selected) Color(0xFF3A3325) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, Color(0xFFB88A42)) else null
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = if (selected) Color(0xFFFFC64D) else AzadiColors.TextMuted, modifier = Modifier.size(20.dp))
+            Text(label, color = if (selected) Color(0xFFFFD36A) else AzadiColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
