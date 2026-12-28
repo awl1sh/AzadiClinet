@@ -25,12 +25,34 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.24.x'
+          cache: false
       - name: Install Android NDK
+        shell: bash
         run: |
           set -euo pipefail
-          SDKMANAGER="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "ndk;27.2.12479018"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK path is not configured on this runner."
+            exit 1
+          fi
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager was not found at $SDKMANAGER"
+            find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          # sdkmanager closes stdin after accepting all licenses; with pipefail,
+          # the resulting SIGPIPE from yes must not fail the job.
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          sdkmanager_status=${PIPESTATUS[1]}
+          set -o pipefail
+          if [[ "$sdkmanager_status" -ne 0 ]]; then
+            echo "::error::sdkmanager --licenses failed with exit code $sdkmanager_status"
+            exit "$sdkmanager_status"
+          fi
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;27.2.12479018"
+          test -d "$SDK_ROOT/ndk/27.2.12479018"
       - name: Install gomobile
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
