@@ -83,8 +83,14 @@ jobs:
           test -d "$ANDROID_NDK_HOME"
           go mod init azadi-filternet-mobile
           go get github.com/v7lthronyx1/filternet@main
-          go get -tool golang.org/x/mobile/cmd/gobind@latest
+          # gomobile bind checks that x/mobile is a regular module dependency.
+          go get golang.org/x/mobile@latest
+          go mod download
+          # The output parent must exist before gomobile opens the AAR file.
+          mkdir -p ../../app/libs
+          test -w ../../app/libs
           gomobile bind -v -target=android/arm64 -androidapi 24 -javapkg com.azadi -o ../../app/libs/filternet.aar .
+          test -s ../../app/libs/filternet.aar
       - name: Download libv2ray
         run: |
           mkdir -p app/libs
