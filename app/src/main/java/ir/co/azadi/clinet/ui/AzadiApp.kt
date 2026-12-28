@@ -100,7 +100,7 @@ import ir.co.azadi.clinet.ui.screens.CinematicEntranceOverlay
 import ir.co.azadi.clinet.ui.screens.ConnectionStatsScreen
 import ir.co.azadi.clinet.ui.screens.FirefoxVpnScreen
 import ir.co.azadi.clinet.ui.screens.FirstLaunchConsentScreen
-import ir.co.azadi.clinet.ui.screens.HomeScreen
+import ir.co.azadi.clinet.ui.screens.AzadiNeoHomeScreen
 import ir.co.azadi.clinet.ui.screens.ManualConfigScreen
 import ir.co.azadi.clinet.ui.screens.NetworkDiagnosticsScreen
 import ir.co.azadi.clinet.ui.screens.OnlineConfigsScreen
@@ -443,13 +443,13 @@ fun AzadiApp(
                                 containerColor = Color.Transparent,
                                 snackbarHost = { SnackbarHost(snackbarHostState) },
                                 topBar = {
-                                    GlassTopBar(
-                                        title = currentRoute.title(strings),
-                                        subtitle = if (currentRoute == AzadiRoute.HOME) {
-                                            if (uiState.isConnected) strings.connectedBadge else strings.readyBadge
-                                        } else null,
-                                        onMenuClick = { scope.launch { drawerState.open() } }
-                                    )
+                                    if (currentRoute != AzadiRoute.HOME) {
+                                        GlassTopBar(
+                                            title = currentRoute.title(strings),
+                                            subtitle = null,
+                                            onMenuClick = { scope.launch { drawerState.open() } }
+                                        )
+                                    }
                                 }
                             ) { innerPadding ->
                                 Box(
@@ -458,7 +458,7 @@ fun AzadiApp(
                                         .padding(innerPadding)
                                 ) {
                                     when (currentRoute) {
-                                        AzadiRoute.HOME -> HomeScreen(
+                                        AzadiRoute.HOME -> AzadiNeoHomeScreen(
                                             uiState = uiState,
                                             updateState = updateState,
                                             onToggleConnection = {
@@ -501,6 +501,7 @@ fun AzadiApp(
                                             onOpenUpdate = { currentRoute = AzadiRoute.UPDATE },
                                             onOpenSupport = onOpenSupport,
                                             onShareApp = { onShareApp(strings.shareInviteMessage) },
+                                            onOpenSettings = { currentRoute = AzadiRoute.SETTINGS },
                                             onDismissOptionalUpdate = { viewModel.updateCoordinator.dismissOptionalUpdate() }
                                         )
 

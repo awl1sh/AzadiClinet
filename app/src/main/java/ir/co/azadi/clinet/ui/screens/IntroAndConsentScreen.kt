@@ -75,36 +75,34 @@ import kotlinx.coroutines.delay
 fun CinematicEntranceOverlay(
     onFinished: () -> Unit
 ) {
-    val logoScale = remember { Animatable(0.62f) }
+    val logoScale = remember { Animatable(0.72f) }
     val contentAlpha = remember { Animatable(0f) }
-    val infinite = rememberInfiniteTransition(label = "cinema_orbit")
+    val infinite = rememberInfiniteTransition(label = "azadi_globe")
     val orbitAngle by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "globe_rotation"
+    )
+    val progress by infinite.animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.92f,
         animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
-        label = "orbit_angle"
+        label = "splash_progress"
     )
 
     LaunchedEffect(Unit) {
-        contentAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-        logoScale.animateTo(1.04f, tween(650, easing = FastOutSlowInEasing))
-        logoScale.animateTo(1.0f, tween(250))
-        delay(850L)
+        contentAlpha.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        logoScale.animateTo(1.05f, tween(650, easing = FastOutSlowInEasing))
+        logoScale.animateTo(1f, tween(220))
+        delay(1900L)
         onFinished()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFFEAF4FF),
-                        Color(0xFFDCEBFF),
-                        Color(0xFFF5FAFF)
-                    )
-                )
-            )
+            .background(Color(0xFFA9BBDD))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -113,82 +111,119 @@ fun CinematicEntranceOverlay(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.44f)
+            val center = Offset(size.width / 2f, size.height * 0.39f)
+            val radius = 108.dp.toPx()
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x5538BDF8), Color(0x228B5CF6), Color.Transparent),
-                    center = center,
-                    radius = size.minDimension * 0.55f
+                    colors = listOf(Color(0xFF424B5E), Color(0xFF090A0D), Color(0xFF030405)),
+                    center = Offset(center.x - radius * 0.28f, center.y - radius * 0.32f),
+                    radius = radius * 1.65f
                 ),
-                radius = size.minDimension * 0.55f,
+                radius = radius,
                 center = center
+            )
+            for (latStep in -6..6) {
+                val lat = latStep * (Math.PI / 14.0)
+                for (lonStep in 0..34) {
+                    val lon = lonStep * (Math.PI * 2.0 / 35.0) + orbitAngle * Math.PI / 180.0
+                    val z = kotlin.math.cos(lat) * kotlin.math.cos(lon)
+                    if (z > -0.18) {
+                        val x = kotlin.math.cos(lat) * kotlin.math.sin(lon)
+                        val y = kotlin.math.sin(lat)
+                        val point = Offset(
+                            center.x + (x * radius.toDouble() * 0.94).toFloat(),
+                            center.y + (y * radius.toDouble() * 0.94).toFloat()
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = (0.25 + ((z + 1.0) * 0.34)).toFloat().coerceIn(0.2f, 0.92f)),
+                            radius = (1.0 + ((z + 1.0) * 1.25)).toFloat().coerceIn(1f, 2.8f),
+                            center = point
+                        )
+                    }
+                }
+            }
+            drawCircle(
+                color = Color.White.copy(alpha = 0.24f),
+                radius = radius * 1.35f,
+                center = center,
+                style = Stroke(width = 1.2.dp.toPx())
             )
             drawArc(
                 brush = Brush.sweepGradient(
-                    listOf(Color.Transparent, Color(0xFF38BDF8), Color(0xFFA78BFA), Color.Transparent)
+                    listOf(Color.Transparent, Color.White, Color(0xFF1E4F91), Color.Transparent)
                 ),
                 startAngle = orbitAngle,
-                sweepAngle = 210f,
+                sweepAngle = 235f,
                 useCenter = false,
-                topLeft = Offset(center.x - 150.dp.toPx(), center.y - 150.dp.toPx()),
-                size = androidx.compose.ui.geometry.Size(300.dp.toPx(), 300.dp.toPx()),
-                style = Stroke(width = 2.5.dp.toPx())
+                topLeft = Offset(center.x - radius * 1.28f, center.y - radius * 1.28f),
+                size = androidx.compose.ui.geometry.Size(radius * 2.56f, radius * 2.56f),
+                style = Stroke(width = 2.dp.toPx())
             )
         }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
+                .fillMaxWidth()
                 .alpha(contentAlpha.value)
-                .padding(horizontal = 28.dp)
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 78.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(116.dp)
+                    .size(104.dp)
                     .scale(logoScale.value)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF2563EB), Color(0xFF7C3AED), Color(0xFF0EA5E9))
-                        )
-                    ),
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFF07080B)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                    contentDescription = "AzadiClient logo",
-                    modifier = Modifier.size(104.dp)
+                    contentDescription = "لوگوی AzadiClinet",
+                    modifier = Modifier.size(92.dp)
                 )
             }
-
-            Spacer(Modifier.height(26.dp))
-
-            Text(
-                text = "AzadiClient · آزادی وی‌پی‌ان",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = AzadiColors.TextPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "اتصال امن، سریع و آزاد",
-                style = MaterialTheme.typography.titleMedium,
-                color = AzadiColors.PrimaryBlue,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Xray v26.12.15 · Aether v2.5.2 · Tor · MASQUE HTTP/3",
-                style = MaterialTheme.typography.bodyMedium,
-                color = AzadiColors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
             Spacer(Modifier.height(28.dp))
             Text(
-                text = "برای ورود سریع لمس کنید",
-                style = MaterialTheme.typography.labelSmall,
-                color = AzadiColors.TextMuted
+                text = "در حال بررسی اتصال",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFF080B13),
+                textAlign = TextAlign.Center
             )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = "در حال بررسی مسیر شبکه و آماده‌سازی تونل امن…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(0xFF394966),
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            color = Color(0xFF1B1C22),
+            shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(9.dp)
+                        .clip(CircleShape).background(Color(0xFF30323A))
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(progress).height(9.dp)
+                            .clip(CircleShape).background(Color(0xFFA9BBDD))
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${(progress * 100).toInt()}%", color = Color(0xFFA9BBDD), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("لطفاً صبر کنید…", color = Color.White.copy(alpha = 0.72f))
+                }
+            }
         }
     }
 }
