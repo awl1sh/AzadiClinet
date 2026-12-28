@@ -26,7 +26,7 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
-      - name: Install Android NDK
+      - name: Install Android SDK platform and NDK
         shell: bash
         run: |
           set -euo pipefail
@@ -38,23 +38,35 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [[ ! -x "$SDKMANAGER" ]]; then
             echo "::error::sdkmanager was not found at $SDKMANAGER"
-            find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager -print || true
+            find "$SDK_ROOT/cmdline-tools" -maxdepth 4 -type f -name sdkmanager -print || true
             exit 1
           fi
-          # sdkmanager closes stdin after accepting all licenses; with pipefail,
-          # the resulting SIGPIPE from yes must not fail the job.
+
+          # API 37 is not published on the GitHub-hosted runner's package index.
+          # The Android project compiles against API 36; keep the CI toolchain aligned.
           set +o pipefail
           yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
-          sdkmanager_status=${PIPESTATUS[1]}
+          license_status=${PIPESTATUS[1]}
           set -o pipefail
-          if [[ "$sdkmanager_status" -ne 0 ]]; then
-            echo "::error::sdkmanager --licenses failed with exit code $sdkmanager_status"
-            exit "$sdkmanager_status"
+          if [[ "$license_status" -ne 0 ]]; then
+            echo "::error::sdkmanager license acceptance failed (exit $license_status)."
+            exit "$license_status"
           fi
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
-          test -d "$SDK_ROOT/platforms/android-36"
-          test -d "$SDK_ROOT/build-tools/36.0.0"
-          test -d "$SDK_ROOT/ndk/27.2.12479018"
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018"
+
+          for package_dir in \
+            "$SDK_ROOT/platforms/android-36" \
+            "$SDK_ROOT/build-tools/36.0.0" \
+            "$SDK_ROOT/ndk/27.2.12479018"; do
+            if [[ ! -d "$package_dir" ]]; then
+              echo "::error::Required Android SDK package was not installed: $package_dir"
+              exit 1
+            fi
+          done
       - name: Install and initialize gomobile
         shell: bash
         run: |
