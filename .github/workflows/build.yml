@@ -44,16 +44,16 @@ jobs:
           # sdkmanager closes stdin after accepting all licenses; with pipefail,
           # the resulting SIGPIPE from yes must not fail the job.
           set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           sdkmanager_status=${PIPESTATUS[1]}
           set -o pipefail
           if [[ "$sdkmanager_status" -ne 0 ]]; then
             echo "::error::sdkmanager --licenses failed with exit code $sdkmanager_status"
             exit "$sdkmanager_status"
           fi
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018"
-          test -d "$SDK_ROOT/platforms/android-37"
-          test -d "$SDK_ROOT/build-tools/37.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          test -d "$SDK_ROOT/platforms/android-36"
+          test -d "$SDK_ROOT/build-tools/36.0.0"
           test -d "$SDK_ROOT/ndk/27.2.12479018"
       - name: Install and initialize gomobile
         shell: bash
