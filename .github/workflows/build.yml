@@ -22,6 +22,27 @@ jobs:
         with:
           gradle-version: '9.1.0'
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gomobile init
+      - name: Build FilterNet Android AAR
+        working-directory: mobile/filternetbridge
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          set -euo pipefail
+          go mod init azadi-filternet-mobile
+          go get github.com/v7lthronyx1/filternet@main
+          gomobile bind -v -target=android/arm64 -androidapi 24 -o ../../app/libs/filternet.aar .
       - name: Download libv2ray
         run: |
           mkdir -p app/libs
