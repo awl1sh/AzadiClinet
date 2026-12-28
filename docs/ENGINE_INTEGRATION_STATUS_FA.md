@@ -7,14 +7,14 @@
 - صفحه `FilterNetDiagnosticsActivity` اجرای عیب‌یابی کامل و ساخت گزارش HTML آفلاین را ارائه می‌کند.
 - برای جلوگیری از تشخیص اشتباه مسیر، اجرای تست هنگام روشن بودن VPN مسدود می‌شود. کاربر باید ابتدا VPN را قطع کند تا آزمایش‌ها روی مسیر خام اپراتور انجام شوند.
 - گزارش‌ها با گزینه RedactIP تولید می‌شوند تا IP منبع در گزارش خروجی ماسک شود.
-- وابستگی Tor Android به `0.4.9.18.2` ارتقا داده شده است؛ این بسته، Tor core نسخه 0.4.9.18 را ارائه می‌کند.
+- وابستگی و سرویس Tor Android از اپ حذف شده‌اند؛ لینک‌های زنجیره‌ای حاوی گره Tor به‌صورت صریح رد می‌شوند.
 
 ## مواردی که هنوز در این شاخه ادغام نشده‌اند
 
 | موتور/قابلیت | وضعیت |
 |---|---|
 | Xray / VLESS / VMess / Trojan / Shadowsocks | موتور فعلی پروژه حفظ شده |
-| Tor 0.4.9.18 | وابستگی ارتقا یافته؛ نیازمند بیلد و تست دستگاه |
+| Tor | از این شاخه حذف شده است |
 | FilterNet 2.6.x | bridge و صفحه اجرا اضافه شده؛ نیازمند تأیید CI و تست روی سیم‌کارت |
 | Mihomo 1.19.35 | باینری رسمی Android arm64 موجود است، اما هنوز به VpnService/TUN و مدیریت پروفایل Azadi متصل نشده؛ فعال اعلام نمی‌شود |
 | AmneziaWG | هنوز موتور اندرویدی در مسیر اتصال Azadi ادغام نشده |
@@ -38,7 +38,6 @@ GitHub Actions ابتدا FilterNet را با gomobile به AAR تبدیل می�
 
 - FilterNet: MIT — https://github.com/v7lthronyx1/filternet
 - Mihomo: GPL-3.0 — https://github.com/MetaCubeX/mihomo
-- Tor Android: Guardian Project — https://github.com/guardianproject/tor-android
 - AmneziaWG Android: https://github.com/amnezia-vpn/amneziawg-android
 - PattNG (Android v2rayNG fork): https://github.com/patterniha/PattNG
 - PattN (desktop client): https://github.com/patterniha/PattN
