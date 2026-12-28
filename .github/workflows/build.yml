@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           go mod init azadi-filternet-mobile
           go get github.com/v7lthronyx1/filternet@main
-          gomobile bind -v -target=android/arm64 -androidapi 24 -o ../../app/libs/filternet.aar .
+          gomobile bind -v -target=android/arm64 -androidapi 24 -javapkg com.azadi -o ../../app/libs/filternet.aar .
       - name: Download libv2ray
         run: |
           mkdir -p app/libs
