@@ -42,10 +42,6 @@ dependencies {
   implementation files('libs/libv2ray.aar')
   // Built by the FilterNet AAR job in GitHub Actions. Reflection keeps local IDE builds usable before the artifact is generated.
   if (file('libs/filternet.aar').exists()) implementation files('libs/filternet.aar')
-  // Guardian Project's published Android artifact is 0.4.8.16. Keep the Android wrapper
-  // on the resolvable release until a Tor 0.4.9.18 Android artifact is published.
-  implementation 'info.guardianproject:tor-android:0.4.8.16'
-
   implementation 'androidx.core:core-ktx:1.18.0'
   implementation 'androidx.fragment:fragment:1.5.7'
   implementation 'androidx.activity:activity-compose:1.10.1'
