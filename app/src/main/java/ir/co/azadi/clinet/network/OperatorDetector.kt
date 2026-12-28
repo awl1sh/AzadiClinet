@@ -77,7 +77,7 @@ object OperatorDetector {
         if (mccMnc != null && mccMnc.startsWith("432")) {
             val mnc = mccMnc.drop(3)
             when {
-                mnc in setOf("11", "12", "13", "14", "19", "20", "21", "32") -> return Operator.MCI
+                mnc in setOf("11", "12", "13", "14", "19", "32") -> return Operator.MCI
                 mnc in setOf("35", "40", "50", "70", "71", "93") -> return Operator.IRANCELL
                 mnc in setOf("20", "21") -> return Operator.RIGHTEL
                 mnc in setOf("08", "09") -> return Operator.SHATEL
