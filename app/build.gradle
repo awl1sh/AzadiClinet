@@ -42,7 +42,9 @@ dependencies {
   implementation files('libs/libv2ray.aar')
   // Built by the FilterNet AAR job in GitHub Actions. Reflection keeps local IDE builds usable before the artifact is generated.
   if (file('libs/filternet.aar').exists()) implementation files('libs/filternet.aar')
-  implementation 'info.guardianproject:tor-android:0.4.8.16'
+  // 0.4.9.18.1 is published to Maven Central and packages Tor core 0.4.9.18.
+  // The .2 coordinate is referenced upstream but is not resolvable from the configured repositories.
+  implementation 'info.guardianproject:tor-android:0.4.9.18.1'
 
   implementation 'androidx.core:core-ktx:1.18.0'
   implementation 'androidx.fragment:fragment:1.5.7'
