@@ -2,5 +2,6 @@
 <paths>
   <external-files-path name="apk_downloads" path="." />
   <files-path name="internal_updates" path="updates/" />
+  <files-path name="internal_reports" path="." />
   <cache-path name="cache_updates" path="." />
 </paths>
