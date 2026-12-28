@@ -20,8 +20,91 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.1.0'
+          gradle-version: '9.3.1'
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Install Android SDK platform and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK path is not configured on this runner."
+            exit 1
+          fi
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager was not found at $SDKMANAGER"
+            find "$SDK_ROOT/cmdline-tools" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+
+          # API 37 is not published on the GitHub-hosted runner's package index.
+          # The Android project compiles against API 36; keep the CI toolchain aligned.
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          license_status=${PIPESTATUS[1]}
+          set -o pipefail
+          if [[ "$license_status" -ne 0 ]]; then
+            echo "::error::sdkmanager license acceptance failed (exit $license_status)."
+            exit "$license_status"
+          fi
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018"
+
+          for package_dir in \
+            "$SDK_ROOT/platforms/android-36" \
+            "$SDK_ROOT/build-tools/36.0.0" \
+            "$SDK_ROOT/ndk/27.2.12479018"; do
+            if [[ ! -d "$package_dir" ]]; then
+              echo "::error::Required Android SDK package was not installed: $package_dir"
+              exit 1
+            fi
+          done
+      - name: Install and initialize gomobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          export ANDROID_NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          test -d "$ANDROID_NDK_HOME"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          go version
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          command -v gomobile
+          command -v gobind
+          gomobile version
+          gomobile init
+      - name: Build FilterNet Android AAR
+        working-directory: mobile/filternetbridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          export ANDROID_NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          test -d "$ANDROID_NDK_HOME"
+          go mod init azadi-filternet-mobile
+          go get github.com/v7lthronyx1/filternet@main
+          # gomobile bind checks that x/mobile is a regular module dependency.
+          go get golang.org/x/mobile@latest
+          go mod download
+          # The output parent must exist before gomobile opens the AAR file.
+          mkdir -p ../../app/libs
+          test -w ../../app/libs
+          gomobile bind -v -target=android/arm64 -androidapi 24 -javapkg com.azadi -o ../../app/libs/filternet.aar .
+          test -s ../../app/libs/filternet.aar
       - name: Download libv2ray
         run: |
           mkdir -p app/libs
@@ -32,6 +115,9 @@ jobs:
           curl -fL https://github.com/CluvexStudio/Aether/releases/latest/download/aether-android-arm64.tar.gz | tar xz aether
           mkdir -p app/src/main/jniLibs/arm64-v8a
           mv aether app/src/main/jniLibs/arm64-v8a/libaether.so
+
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest
 
       - name: Build debug APK
         run: gradle assembleDebug

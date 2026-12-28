@@ -28,7 +28,6 @@ public final class Config {
     public int carrierExitPort = 1080;
     public String carrierExitUser = "";
     public String carrierExitPass = "";
-    public boolean universalTorChain = false;
   }
 
   static JSONObject o(Object... kv) throws JSONException {
@@ -56,7 +55,6 @@ public final class Config {
 
   static int socksPort(String input) {
     String mode = input.trim().toLowerCase(Locale.ROOT);
-    if (mode.equals("tor") || mode.startsWith("tor://")) return 9050;
     if (mode.equals("aether") || mode.startsWith("aether://") || mode.startsWith("masque://")) return 1819;
     return 0;
   }
@@ -77,7 +75,13 @@ public final class Config {
     List<String> hops = new ArrayList<>();
     for (int i = 0; i < arr.length(); i++) {
       String hop = arr.optString(i, "").trim();
-      if (!hop.isEmpty()) hops.add(hop);
+      if (!hop.isEmpty()) {
+        String normalized = hop.toLowerCase(Locale.ROOT);
+        if (normalized.equals("tor") || normalized.startsWith("tor://")) {
+          throw new IllegalArgumentException("موتور Tor از این نسخه حذف شده است؛ گره Tor را از زنجیره بردارید");
+        }
+        hops.add(hop);
+      }
     }
     if (hops.size() < 2) throw new IllegalArgumentException("زنجیر اتصال باید حداقل ۲ گره داشته باشد");
     return hops;
@@ -200,34 +204,14 @@ public final class Config {
       return config.toString();
     }
 
-    // Standard single outbound (possibly chained over universal Tor/Psiphon if enabled)
+    // Standard single outbound.
     JSONObject mainOutbound = outbound(value, opts);
-    if (opts.universalTorChain) {
-      mainOutbound.put("tag", "proxy");
-      JSONObject streamSettings = mainOutbound.optJSONObject("streamSettings");
-      if (streamSettings == null) streamSettings = new JSONObject();
-      JSONObject sockopt = streamSettings.optJSONObject("sockopt");
-      if (sockopt == null) sockopt = new JSONObject();
-      sockopt.put("dialerProxy", "universal_tor");
-      streamSettings.put("sockopt", sockopt);
-      mainOutbound.put("streamSettings", streamSettings);
-
-      JSONObject torHop = o("tag", "universal_tor", "protocol", "socks",
-          "settings", o("servers", a(o("address", "127.0.0.1", "port", 9050))));
-      config.put("outbounds", a(
-          mainOutbound,
-          torHop,
-          o("tag", "direct", "protocol", "freedom"),
-          o("tag", "block", "protocol", "blackhole")
-      ));
-    } else {
-      mainOutbound.put("tag", "proxy");
-      config.put("outbounds", a(
-          mainOutbound,
-          o("tag", "direct", "protocol", "freedom"),
-          o("tag", "block", "protocol", "blackhole")
-      ));
-    }
+    mainOutbound.put("tag", "proxy");
+    config.put("outbounds", a(
+        mainOutbound,
+        o("tag", "direct", "protocol", "freedom"),
+        o("tag", "block", "protocol", "blackhole")
+    ));
 
     JSONArray dnsServers = new JSONArray();
     dnsServers.put(safePrimary);
@@ -440,7 +424,6 @@ public final class Config {
 
   public static String[] endpoint(String input) throws Exception {
     String value = input.trim();
-    if (value.equalsIgnoreCase("tor")) return new String[]{"127.0.0.1", "9050"};
     if (value.equalsIgnoreCase("aether") || value.equalsIgnoreCase("psiphon")) {
       return new String[]{"127.0.0.1", "1819"};
     }

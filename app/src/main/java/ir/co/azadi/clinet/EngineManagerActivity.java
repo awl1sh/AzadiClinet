@@ -16,8 +16,6 @@ public final class EngineManagerActivity extends Activity {
       "https://github.com/2dust/AndroidLibXrayLite/releases/latest";
   private static final String AETHER_RELEASE =
       "https://github.com/CluvexStudio/Aether/releases/latest";
-  private static final String TOR_RELEASE =
-      "https://github.com/guardianproject/tor-android/releases/latest";
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
@@ -32,14 +30,21 @@ public final class EngineManagerActivity extends Activity {
     TextView title = text("مدیریت هسته‌ها و موتورهای AzadiVPN", 21, true);
     title.setGravity(Gravity.CENTER);
     page.addView(title);
-    page.addView(text("Xray v26.12.15، Aether v2.5.2، hev-socks5-tunnel v2.20.0 و Tor همراه AzadiVPN (آزادی کلاینت) هستند. هسته‌های Xray و Tor داخل بسته امضاشده قرار دارند و Aether قابل به‌روزرسانی درون‌برنامه‌ای است.", 14, false));
+    page.addView(text("Xray v26.12.15، Aether v2.5.2 و hev-socks5-tunnel v2.20.0 همراه AzadiVPN (آزادی کلاینت) هستند. Aether قابل به‌روزرسانی درون‌برنامه‌ای است.", 14, false));
 
     page.addView(engineCard("Xray Core (AndroidLibXrayLite v26.12.15)", "VLESS · VMess · Trojan · Shadowsocks · Unencrypted Public · cipherSuites · Chain", XRAY_RELEASE,
         "آخرین هستهٔ Xray", "https://github.com/2dust/AndroidLibXrayLite"));
-    page.addView(engineCard("Tor Onion Router (0.4.8.22)", "Socks 9050 · زنجیره جهانی Tor · Android 24+", TOR_RELEASE,
-        "آخرین هستهٔ Tor", "https://github.com/guardianproject/tor-android"));
     page.addView(engineCard("Aether v2.5.2 + hev-socks5-tunnel 2.20.0", "MASQUE · HTTP/3 · STUN Opener · SNI www.aparat.ir · ECH · Psiphon · Android 10+", AETHER_RELEASE,
         "به‌روزرسانی Aether درون‌برنامه‌ای", null));
+
+    LinearLayout filterNet = card();
+    filterNet.addView(text("FilterNet 2.6 · عیب‌یاب واقعی شبکه", 17, true));
+    filterNet.addView(text("بررسی DNS، TLS/SNI، QUIC، مسیر داخلی و بین‌الملل و ساخت گزارش HTML آفلاین. این ابزار موتور VPN نیست.", 13, false));
+    Button diagnose = new Button(this);
+    diagnose.setText("اجرای عیب‌یاب FilterNet");
+    diagnose.setOnClickListener(v -> startActivity(new Intent(this, FilterNetDiagnosticsActivity.class)));
+    filterNet.addView(diagnose);
+    page.addView(filterNet);
 
     LinearLayout custom = card();
     custom.addView(text("افزودن منبع موتور سفارشی", 17, true));

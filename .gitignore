@@ -1,0 +1,15 @@
+# Gradle
+.gradle/
+**/build/
+local.properties
+
+# Android build outputs and generated native libraries
+*.apk
+*.aab
+*.aar
+*.so
+
+# Local IDE files
+.idea/
+*.iml
+.DS_Store

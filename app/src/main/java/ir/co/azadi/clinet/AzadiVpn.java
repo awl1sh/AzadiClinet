@@ -9,13 +9,11 @@ import android.os.*;
 import android.widget.Toast;
 import ir.co.azadi.clinet.vpn.AetherConfig;
 import java.io.File;
-import java.io.FileWriter;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import libv2ray.*;
-import org.torproject.jni.TorService;
 
 public class AzadiVpn extends VpnService implements CoreCallbackHandler {
   private java.lang.Process aether;
@@ -69,11 +67,9 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler {
       opts.carrierExitPort = vpnPrefs.getInt("aether_carrier_port", 1080);
       opts.carrierExitUser = vpnPrefs.getString("aether_carrier_user", "");
       opts.carrierExitPass = vpnPrefs.getString("aether_carrier_pass", "");
-      opts.universalTorChain = vpnPrefs.getBoolean("universal_tor_psiphon_chain", false);
 
       String config = Config.buildWithAdvancedOptions(input, opts);
 
-      boolean needsTor = input.trim().equalsIgnoreCase("tor") || opts.universalTorChain;
       boolean needsAether = input.trim().equalsIgnoreCase("aether")
           || input.trim().equalsIgnoreCase("psiphon")
           || input.trim().toLowerCase(Locale.ROOT).startsWith("aether://")
@@ -83,17 +79,12 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler {
         List<String> hops = Config.parseChainHops(input);
         for (String hop : hops) {
           String h = hop.trim().toLowerCase(Locale.ROOT);
-          if (h.equals("tor") || h.startsWith("tor://")) needsTor = true;
           if (h.equals("aether") || h.equals("psiphon") || h.startsWith("aether://") || h.startsWith("masque://")) {
             needsAether = true;
           }
         }
       }
 
-      if (needsTor) {
-        try (FileWriter w = new FileWriter(TorService.getTorrc(this))) { w.write("SocksPort 9050\n"); }
-        startService(new Intent(this, TorService.class).setAction(TorService.ACTION_START));
-      }
       if (needsAether) startAether(vpnPrefs);
 
       Builder builder = new Builder().setSession("AzadiVPN · AzadiClinet").setMtu(1500)
@@ -223,7 +214,6 @@ public class AzadiVpn extends VpnService implements CoreCallbackHandler {
     try { if (core != null) core.stopLoop(); } catch (Exception ignored) { }
     try { if (tun != null) tun.close(); } catch (Exception ignored) { }
     core = null; tun = null;
-    stopService(new Intent(this, TorService.class));
     stopForeground(true);
     stopSelf();
   }
