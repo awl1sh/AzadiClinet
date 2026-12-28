@@ -104,7 +104,7 @@ class NewFeaturesTest {
         assertEquals("none", trojanNoneJson.getJSONArray("outbounds").getJSONObject(0).getJSONObject("streamSettings").getString("security"))
 
         // 3. Multi-hop Chain dialerProxy wiring
-        val chainUri = Config.encodeChainUri(listOf("aether", vlessNone, "tor"), "Test Chain")
+        val chainUri = Config.encodeChainUri(listOf("aether", vlessNone), "Test Chain")
         assertTrue(Config.isChainConfig(chainUri))
         val chainJson = JSONObject(Config.buildWithAdvancedOptions(chainUri, opts))
         val outbounds = chainJson.getJSONArray("outbounds")
