@@ -20,7 +20,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.1.0'
+          gradle-version: '9.3.1'
 
       - uses: actions/setup-go@v6
         with:
@@ -51,7 +51,9 @@ jobs:
             echo "::error::sdkmanager --licenses failed with exit code $sdkmanager_status"
             exit "$sdkmanager_status"
           fi
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;27.2.12479018"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018"
+          test -d "$SDK_ROOT/platforms/android-37"
+          test -d "$SDK_ROOT/build-tools/37.0.0"
           test -d "$SDK_ROOT/ndk/27.2.12479018"
       - name: Install and initialize gomobile
         shell: bash
