@@ -131,12 +131,12 @@ fun CinematicEntranceOverlay(
                         val x = kotlin.math.cos(lat) * kotlin.math.sin(lon)
                         val y = kotlin.math.sin(lat)
                         val point = Offset(
-                            center.x + (x * radius * 0.94).toFloat(),
-                            center.y + (y * radius * 0.94).toFloat()
+                            center.x + (x * radius.toDouble() * 0.94).toFloat(),
+                            center.y + (y * radius.toDouble() * 0.94).toFloat()
                         )
                         drawCircle(
-                            color = Color.White.copy(alpha = (0.25f + ((z + 1.0) * 0.34f)).toFloat().coerceIn(0.2f, 0.92f)),
-                            radius = (1.0f + ((z + 1.0) * 1.25f).toFloat()).coerceIn(1f, 2.8f),
+                            color = Color.White.copy(alpha = (0.25 + ((z + 1.0) * 0.34)).toFloat().coerceIn(0.2f, 0.92f)),
+                            radius = (1.0 + ((z + 1.0) * 1.25)).toFloat().coerceIn(1f, 2.8f),
                             center = point
                         )
                     }
