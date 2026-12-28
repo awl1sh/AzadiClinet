@@ -53,11 +53,24 @@ jobs:
           fi
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;27.2.12479018"
           test -d "$SDK_ROOT/ndk/27.2.12479018"
-      - name: Install gomobile
+      - name: Install and initialize gomobile
+        shell: bash
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
+          set -euo pipefail
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          test -d "$ANDROID_NDK_HOME"
+          go version
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          command -v gomobile
+          command -v gobind
+          gomobile version
           gomobile init
       - name: Build FilterNet Android AAR
         working-directory: mobile/filternetbridge
