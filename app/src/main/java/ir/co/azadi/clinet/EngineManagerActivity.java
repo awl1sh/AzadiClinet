@@ -36,7 +36,7 @@ public final class EngineManagerActivity extends Activity {
 
     page.addView(engineCard("Xray Core (AndroidLibXrayLite v26.12.15)", "VLESS · VMess · Trojan · Shadowsocks · Unencrypted Public · cipherSuites · Chain", XRAY_RELEASE,
         "آخرین هستهٔ Xray", "https://github.com/2dust/AndroidLibXrayLite"));
-    page.addView(engineCard("Tor Onion Router (0.4.8.22)", "Socks 9050 · زنجیره جهانی Tor · Android 24+", TOR_RELEASE,
+    page.addView(engineCard("Tor Android (Guardian Project Maven 0.4.8.16)", "Socks 9050 · زنجیره جهانی Tor · Android 24+", TOR_RELEASE,
         "آخرین هستهٔ Tor", "https://github.com/guardianproject/tor-android"));
     page.addView(engineCard("Aether v2.5.2 + hev-socks5-tunnel 2.20.0", "MASQUE · HTTP/3 · STUN Opener · SNI www.aparat.ir · ECH · Psiphon · Android 10+", AETHER_RELEASE,
         "به‌روزرسانی Aether درون‌برنامه‌ای", null));
