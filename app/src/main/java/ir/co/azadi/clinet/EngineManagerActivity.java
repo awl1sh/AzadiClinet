@@ -41,6 +41,15 @@ public final class EngineManagerActivity extends Activity {
     page.addView(engineCard("Aether v2.5.2 + hev-socks5-tunnel 2.20.0", "MASQUE · HTTP/3 · STUN Opener · SNI www.aparat.ir · ECH · Psiphon · Android 10+", AETHER_RELEASE,
         "به‌روزرسانی Aether درون‌برنامه‌ای", null));
 
+    LinearLayout filterNet = card();
+    filterNet.addView(text("FilterNet 2.6 · عیب‌یاب واقعی شبکه", 17, true));
+    filterNet.addView(text("بررسی DNS، TLS/SNI، QUIC، مسیر داخلی و بین‌الملل و ساخت گزارش HTML آفلاین. این ابزار موتور VPN نیست.", 13, false));
+    Button diagnose = new Button(this);
+    diagnose.setText("اجرای عیب‌یاب FilterNet");
+    diagnose.setOnClickListener(v -> startActivity(new Intent(this, FilterNetDiagnosticsActivity.class)));
+    filterNet.addView(diagnose);
+    page.addView(filterNet);
+
     LinearLayout custom = card();
     custom.addView(text("افزودن منبع موتور سفارشی", 17, true));
     EditText url = new EditText(this);
