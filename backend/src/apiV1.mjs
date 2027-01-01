@@ -75,11 +75,13 @@ export function handleApiV1(req, res, url, db, rateLimitMiddleware) {
     `).get(...params);
 
     const rows = db.prepare(`
-      SELECT c.id, c.raw_config, c.protocol, c.name, c.country, c.host, c.port,
+      SELECT c.id, c.raw_config, c.protocol, c.name, c.country, c.host, c.port, c.category_id,
+             COALESCE(cc.name, '') AS category_name,
              c.updated_at, c.approved_at, c.expires_at,
              COALESCE(cs.name, '') AS source_name,
              COALESCE(cs.identifier, '') AS source_identifier
       FROM configs c
+      LEFT JOIN config_categories cc ON cc.id = c.category_id
       LEFT JOIN config_sources cs ON cs.id = c.source_id
       WHERE ${whereClause}
       ORDER BY COALESCE(c.approved_at, c.updated_at) DESC, c.id DESC
@@ -99,11 +101,13 @@ export function handleApiV1(req, res, url, db, rateLimitMiddleware) {
   if (req.method === 'GET' && singleMatch) {
     const id = Number.parseInt(singleMatch[1], 10);
     const row = db.prepare(`
-      SELECT c.id, c.raw_config, c.protocol, c.name, c.country, c.host, c.port,
+      SELECT c.id, c.raw_config, c.protocol, c.name, c.country, c.host, c.port, c.category_id,
+             COALESCE(cc.name, '') AS category_name,
              c.updated_at, c.approved_at, c.expires_at,
              COALESCE(cs.name, '') AS source_name,
              COALESCE(cs.identifier, '') AS source_identifier
       FROM configs c
+      LEFT JOIN config_categories cc ON cc.id = c.category_id
       LEFT JOIN config_sources cs ON cs.id = c.source_id
       WHERE c.id = ? AND c.status = 'approved' AND c.is_valid = 1
     `).get(id);
@@ -139,7 +143,8 @@ export function handleApiV1(req, res, url, db, rateLimitMiddleware) {
       GROUP BY country
       ORDER BY count DESC
     `).all();
-    return sendJson(res, 200, { protocols, countries });
+    const configCategories = db.prepare('SELECT id, name, slug, sort_order FROM config_categories WHERE is_active = 1 ORDER BY sort_order, id').all();
+    return sendJson(res, 200, { protocols, countries, configCategories });
   }
 
   if (req.method === 'GET' && path === '/api/v1/sync/status') {

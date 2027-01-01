@@ -30,6 +30,7 @@ import ir.co.azadi.clinet.firefox.UpstreamTransportMode
 import ir.co.azadi.clinet.geo.IranGeoManager
 import ir.co.azadi.clinet.geo.IranGeoStatus
 import ir.co.azadi.clinet.online.OnlineApiException
+import ir.co.azadi.clinet.online.AdminPanelBridge
 import ir.co.azadi.clinet.online.OnlineCategoryFacet
 import ir.co.azadi.clinet.online.OnlineConfigItem
 import ir.co.azadi.clinet.online.OnlineConfigsClient
@@ -493,7 +494,7 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val candidateEntries = withContext(Dispatchers.IO) {
                     val current = _uiState.value.entries
-                    val loaded = if (current.isNotEmpty()) current else runCatching { ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
+                    val loaded = if (current.isNotEmpty()) current else runCatching { syncManagedConfigs(); ConfigCatalog.fetch(app) }.getOrDefault(emptyList())
                     val onlineCandidates = _uiState.value.onlineState.items
                         .filter { it.isCompatible }
                         .map { ConfigCatalog.Entry(it.name, it.rawConfig, it.sourceName.ifBlank { "آنلاین" }) }
@@ -635,6 +636,25 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 ConfigCatalog.Entry(it.name, it.rawConfig, tag)
             }
         return (baseEntries + onlineEntries).distinctBy { it.config }
+    }
+
+    /**
+     * Imports approved configs from the shared admin database into the local catalogue.
+     * Each item is de-duplicated by ConfigCatalog and tagged with its managed category.
+     */
+    private fun syncManagedConfigs() {
+        val key = onlineClient.getApiKey()
+        if (key.length < 32) return
+        val managed = AdminPanelBridge(
+            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+            key
+        ).configs(200)
+        managed.forEach { item ->
+            if (item.uri.isNotBlank()) {
+                val label = listOf(item.category, item.name).filter { it.isNotBlank() }.joinToString(" · ")
+                runCatching { ConfigCatalog.addConfig(app, label, item.uri) }
+            }
+        }
     }
 
     fun refreshConfigs() {
@@ -1537,32 +1557,83 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
         isFetchingAdmin = true
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                var conn: HttpURLConnection? = null
-                try {
-                    conn = (URL(ADMIN_CONTENT_API).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 5000
-                        readTimeout = 7000
-                        requestMethod = "GET"
-                        setRequestProperty("Accept", "application/json")
-                    }
-                    val code = conn.responseCode
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                    val output = ByteArrayOutputStream()
-                    conn.inputStream.use { input ->
-                        val buf = ByteArray(4096)
-                        while (true) {
-                            val count = input.read(buf)
-                            if (count == -1) break
-                            if (output.size() + count > 64 * 1024) throw IllegalStateException("پاسخ بیش از حد بزرگ است")
-                            output.write(buf, 0, count)
+                fun requestJson(endpoint: String): JSONObject? {
+                    var conn: HttpURLConnection? = null
+                    return try {
+                        conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 7000
+                            requestMethod = "GET"
+                            setRequestProperty("Accept", "application/json")
                         }
+                        if (conn.responseCode !in 200..299) return null
+                        val output = ByteArrayOutputStream()
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(4096)
+                            while (true) {
+                                val count = input.read(buf)
+                                if (count == -1) break
+                                if (output.size() + count > 64 * 1024) return null
+                                output.write(buf, 0, count)
+                            }
+                        }
+                        JSONObject(output.toString("UTF-8"))
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        conn?.disconnect()
                     }
-                    JSONObject(output.toString("UTF-8"))
-                } catch (_: Exception) {
-                    null
-                } finally {
-                    conn?.disconnect()
                 }
+
+                val appKey = onlineClient.getApiKey()
+                // New PHP 7.4 management API: messages created by the shared admin panel/bot.
+                val newPanelPopup = if (appKey.length >= 32) runCatching {
+                    AdminPanelBridge(
+                        "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+                        appKey
+                    ).messages().firstOrNull()?.let { item ->
+                        JSONObject()
+                            .put("enabled", true)
+                            .put("id", "php74-${item.id}")
+                            .put("title", item.title)
+                            .put("message", item.body)
+                            .put("link", item.actionUrl)
+                            .put("intervalMinutes", 120)
+                    }
+                }.getOrNull() else null
+
+                // Legacy AzadiClinet admin panel remains the source of its
+                // notification/popup settings; never skip it when the new panel has data.
+                val legacyContent = requestJson(ADMIN_CONTENT_API)
+                val result = JSONObject()
+                legacyContent?.optJSONObject("notification")?.let { result.put("notification", it) }
+                val legacyPopup = legacyContent?.optJSONObject("popup")
+                val selectedPopup = newPanelPopup ?: legacyPopup
+                if (selectedPopup != null) result.put("popup", selectedPopup)
+
+                // Existing AzadiVPN backend remains independently reachable for
+                // server/config catalog; this lightweight health read is best-effort.
+                if (legacyContent == null) {
+                    val configuredBase = onlineClient.getServerUrl().trimEnd('/')
+                    val messagesEndpoint = if (configuredBase.endsWith("/api/v1")) {
+                        "$configuredBase/mobile/messages"
+                    } else {
+                        "$configuredBase/api/v1/mobile/messages"
+                    }
+                    val fallback = requestJson(messagesEndpoint)
+                    val items = fallback?.optJSONArray("items")
+                    val first = items?.optJSONObject(0)
+                    if (first != null && selectedPopup == null) {
+                        result.put("popup", JSONObject()
+                            .put("enabled", true)
+                            .put("id", first.optString("id", "legacy-api"))
+                            .put("title", first.optString("title", ""))
+                            .put("message", first.optString("body", ""))
+                            .put("link", first.optString("action_url", ""))
+                            .put("intervalMinutes", 120))
+                    }
+                }
+                if (result.length() > 0) result else null
             }
             isFetchingAdmin = false
             if (result != null) {
