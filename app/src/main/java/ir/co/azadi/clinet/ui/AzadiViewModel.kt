@@ -1586,49 +1586,54 @@ class AzadiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val appKey = onlineClient.getApiKey()
-                if (appKey.length >= 32) {
-                    val managed = runCatching {
-                        AdminPanelBridge(
-                            "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
-                            appKey
-                        ).messages()
-                    }.getOrNull()
-                    val item = managed?.firstOrNull()
-                    if (item != null) {
-                        val popup = JSONObject()
+                // New PHP 7.4 management API: messages created by the shared admin panel/bot.
+                val newPanelPopup = if (appKey.length >= 32) runCatching {
+                    AdminPanelBridge(
+                        "https://hajirobot.ir/admin-panel-php74/mobile-api.php",
+                        appKey
+                    ).messages().firstOrNull()?.let { item ->
+                        JSONObject()
                             .put("enabled", true)
-                            .put("id", item.id)
+                            .put("id", "php74-${item.id}")
                             .put("title", item.title)
                             .put("message", item.body)
                             .put("link", item.actionUrl)
                             .put("intervalMinutes", 120)
-                        return@withContext JSONObject().put("popup", popup)
+                    }
+                }.getOrNull() else null
+
+                // Legacy AzadiClinet admin panel remains the source of its
+                // notification/popup settings; never skip it when the new panel has data.
+                val legacyContent = requestJson(ADMIN_CONTENT_API)
+                val result = JSONObject()
+                legacyContent?.optJSONObject("notification")?.let { result.put("notification", it) }
+                val legacyPopup = legacyContent?.optJSONObject("popup")
+                val selectedPopup = newPanelPopup ?: legacyPopup
+                if (selectedPopup != null) result.put("popup", selectedPopup)
+
+                // Existing AzadiVPN backend remains independently reachable for
+                // server/config catalog; this lightweight health read is best-effort.
+                if (legacyContent == null) {
+                    val configuredBase = onlineClient.getServerUrl().trimEnd('/')
+                    val messagesEndpoint = if (configuredBase.endsWith("/api/v1")) {
+                        "$configuredBase/mobile/messages"
+                    } else {
+                        "$configuredBase/api/v1/mobile/messages"
+                    }
+                    val fallback = requestJson(messagesEndpoint)
+                    val items = fallback?.optJSONArray("items")
+                    val first = items?.optJSONObject(0)
+                    if (first != null && selectedPopup == null) {
+                        result.put("popup", JSONObject()
+                            .put("enabled", true)
+                            .put("id", first.optString("id", "legacy-api"))
+                            .put("title", first.optString("title", ""))
+                            .put("message", first.optString("body", ""))
+                            .put("link", first.optString("action_url", ""))
+                            .put("intervalMinutes", 120))
                     }
                 }
-                val configuredBase = onlineClient.getServerUrl().trimEnd('/')
-                val messagesEndpoint = if (configuredBase.endsWith("/api/v1")) {
-                    "$configuredBase/mobile/messages"
-                } else {
-                    "$configuredBase/api/v1/mobile/messages"
-                }
-                val managed = requestJson(messagesEndpoint)
-                if (managed != null) {
-                    val items = managed.optJSONArray("items")
-                    if (items != null && items.length() > 0) {
-                        val item = items.optJSONObject(0)
-                        if (item != null) {
-                            val popup = JSONObject()
-                                .put("enabled", true)
-                                .put("id", item.optString("id", ""))
-                                .put("title", item.optString("title", ""))
-                                .put("message", item.optString("body", ""))
-                                .put("link", item.optString("action_url", ""))
-                                .put("intervalMinutes", 120)
-                            return@withContext JSONObject().put("popup", popup)
-                        }
-                    }
-                }
-                requestJson(ADMIN_CONTENT_API)
+                if (result.length() > 0) result else null
             }
             isFetchingAdmin = false
             if (result != null) {
