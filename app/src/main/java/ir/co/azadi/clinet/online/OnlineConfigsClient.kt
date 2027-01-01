@@ -371,7 +371,41 @@ class OnlineConfigsClient(private val context: Context) {
                 categoryName = item.category
             )
         }
-        val merged = deduplicateItems(mapped)
+        // Keep the legacy AzadiVPN API active as a second catalog provider.
+        // Failures from either provider are isolated so one unavailable service
+        // does not prevent the other source from populating the server list.
+        val legacyBase = "https://hajirobot.ir/azadivpn"
+        val legacyItems = ArrayList<OnlineConfigItem>()
+        val legacySources = ArrayList<OnlineSourceItem>()
+        runCatching {
+            val legacyLimit = 100
+            var page = 1
+            var pages = 1
+            while (page <= pages.coerceAtMost(10)) {
+                val url = Uri.parse("$legacyBase/public/api/v1/configs").buildUpon()
+                    .appendQueryParameter("page", page.toString())
+                    .appendQueryParameter("limit", legacyLimit.toString())
+                    .apply {
+                        if (protocol.isNotBlank()) appendQueryParameter("protocol", protocol.trim())
+                        if (country.isNotBlank()) appendQueryParameter("country", country.trim())
+                        if (source.isNotBlank()) appendQueryParameter("source", source.trim())
+                        if (query.isNotBlank()) appendQueryParameter("q", query.trim())
+                    }.build().toString()
+                val parsed = parseConfigsResponse(httpRequest("GET", url, apiKey, true))
+                if (page == 1) pages = if (parsed.total > 0) {
+                    ((parsed.total + legacyLimit - 1) / legacyLimit).coerceIn(1, 10)
+                } else 1
+                legacyItems.addAll(parsed.items)
+                if (parsed.rawRowCount < legacyLimit || legacyItems.size >= parsed.total) break
+                page++
+            }
+        }
+        runCatching {
+            val body = httpRequest("GET", "$legacyBase/public/api/v1/sources.php", apiKey, true)
+            legacySources.addAll(parseSourcesResponse(body))
+        }
+
+        val merged = deduplicateItems(mapped + legacyItems)
         val visible = filterAndDeduplicate(
             items = merged,
             removedIds = getRemovedIds(),
@@ -381,7 +415,7 @@ class OnlineConfigsClient(private val context: Context) {
             query = query
         )
         val repositories = bridge.repositories()
-        val sources = repositories.map { repo ->
+        val managedSources = repositories.map { repo ->
             OnlineSourceItem(
                 id = repo.id,
                 name = repo.name,
@@ -390,6 +424,9 @@ class OnlineConfigsClient(private val context: Context) {
                 approvedCount = repo.importedCount,
                 lastCheckedAt = repo.status
             )
+        }
+        val sources = (managedSources + legacySources).distinctBy {
+            it.identifier.lowercase().ifBlank { it.name.lowercase() }
         }
         val oldIds = cachePrefs.getString("configs_json", null)
             ?.let { runCatching { parseConfigsResponse(it).items.map { item -> item.id }.toSet() }.getOrNull() }
