@@ -382,7 +382,7 @@ class OnlineConfigsClient(private val context: Context) {
             var page = 1
             var pages = 1
             while (page <= pages.coerceAtMost(10)) {
-                val url = Uri.parse("$legacyBase/public/api/v1/configs").buildUpon()
+                val url = Uri.parse("${legacyBase}/public/api/v1/configs.php").buildUpon()
                     .appendQueryParameter("page", page.toString())
                     .appendQueryParameter("limit", legacyLimit.toString())
                     .apply {
